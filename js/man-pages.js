@@ -394,4 +394,71 @@ COMANDOS DE AUDITORIA:
   passwd -l usuario                # bloqueia (lock) login por senha
   passwd -u usuario                # desbloqueia (unlock) conta
   chsh -l                          # lista shells válidos (/etc/shells)`,
+
+  file: `FILE(1) / WHICH(1) / WHEREIS(1) — Identificar tipo de arquivo e localizar binários
+USO DIÁRIO:
+  file /usr/bin/ssh                # tipo real (ELF 64-bit, script ASCII, CRLF, gzip...)
+  which ssh                        # caminho exato do executável no $PATH
+  whereis httpd                    # binário, código-fonte e man pages
+  locate *.conf                    # busca instantânea no banco (atualize com updatedb)
+  tree /opt/app                    # estrutura visual em árvore`,
+
+  dos2unix: `DOS2UNIX(1) / ICONV(1) — Corrigir quebras de linha CRLF e encoding
+CLÁSSICO DE PRODUÇÃO (script editado no Windows dá erro ^M / bad interpreter!):
+  dos2unix /opt/scripts/deploy.sh  # remove \r (CRLF -> LF Unix)
+  unix2dos arquivo.txt             # converte LF -> CRLF
+CONVERSÃO DE ENCODING (acentos quebrados em CSV):
+  iconv -l                         # lista codificações suportadas
+  iconv -f ISO-8859-1 -t UTF-8 entrada.csv > saida_utf8.csv`,
+
+  dd: `DD(1) — Cópia e conversão de baixo nível (blocos, imagens e discos)
+USO SEGURO (CUIDADO COM if= vs of=!):
+  dd if=/dev/sda of=/tmp/mbr.bak bs=512 count=1    # backup dos primeiros 512 bytes (MBR)
+  dd if=/dev/zero of=/swapfile bs=1M count=1024    # cria arquivo de 1 GiB zerado
+  md5sum /tmp/mbr.bak                              # valida integridade por hash
+REGRA DE OURO: if=Input File (origem), of=Output File (destino). Inverter destrói o disco!`,
+
+  shutdown: `SHUTDOWN(8) — Desligamento e reinicialização programada com aviso
+USO EM PRODUÇÃO:
+  shutdown -r +30 "Manutencao programada"   # agenda reboot em 30 min e avisa logados
+  shutdown -h now                           # desliga imediatamente
+  shutdown -c                               # CANCELA desligamento/reboot agendado!`,
+
+  ss: `SS(8) — Socket Statistics (substituto moderno do netstat no RHEL 9/10)
+USO DE PLANTÃO:
+  ss -tulnp                        # portas TCP/UDP em LISTEN + PID/processo!
+  ss -t state established          # conexões TCP estabelecidas
+  ip link show                     # status das interfaces de rede (UP/DOWN)
+  cat /proc/net/dev                # contadores de bytes, pacotes e erros por NIC`,
+
+  dig: `DIG(1) / NSLOOKUP(1) / HOST(1) — Diagnóstico de DNS
+USO DE PLANTÃO:
+  dig empresa.local                # consulta registro A + tempo de resposta + servidor DNS
+  dig -x 10.129.203.120            # consulta DNS reverso (PTR)
+  nslookup empresa.local           # resolução direta/reversa rápida
+  host empresa.local               # saída enxuta direta
+  whois empresa.local              # registro/dono do domínio`,
+
+  tcpdump: `TCPDUMP(8) — Captura e inspeção de pacotes de rede ao vivo
+USO DE PLANTÃO:
+  tcpdump -i eth0 tcp port 80      # captura tráfego HTTP na interface eth0
+  tcpdump -nn -i any port 8080 -c 50   # sem resolver DNS, 50 pacotes
+  ethtool eth0                     # velocidade (1000Mb/s), duplex e link detectado`,
+
+  wget: `WGET(1) / SMBCLIENT(1) — Downloads resilientes e compartilhamentos Windows
+USO:
+  wget -c https://servidor/patch.rpm     # -c retoma download interrompido!
+  smbclient -L //fileserver.local        # lista compartilhamentos SMB/Samba de host Windows`,
+
+  gpg: `GPG(1) — Criptografia de arquivos com GNU Privacy Guard
+USO RÁPIDO (SIMÉTRICO COM SENHA):
+  gpg -c /tmp/credenciais.txt            # gera /tmp/credenciais.txt.gpg criptografado
+  gpg -d /tmp/credenciais.txt.gpg        # descriptografa pedindo a senha`,
+
+  smartctl: `SMARTCTL(8) / DMIDECODE(8) — Saúde de disco (S.M.A.R.T.) e inventário de hardware
+USO:
+  smartctl -i /dev/sda             # verifica modelo e se SMART está habilitado
+  smartctl -A /dev/sda             # atributos de saúde (Reallocated_Sector_Ct, Temp)
+  dmidecode -q                     # inventário BIOS, placa-mãe, CPU e pentes de RAM
+  watch -n1 'cat /proc/interrupts' # monitora comando a cada 1 segundo ao vivo`,
 };

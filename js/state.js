@@ -29,6 +29,8 @@ window.PG2 = window.PG2 || {};
     { id: 'flatpak_user', ico: '📦', name: 'Especialista V10', desc: 'Instale Flatpak corretamente com --user como student.' },
     { id: 'redhat_native', ico: '🎩', name: 'Nativo Red Hat', desc: 'Domine auditoria RPM/DNF no RHEL 10 sem cair em hábitos Debian.' },
     { id: 'immutable_breaker', ico: '🔓', name: 'Quebrador de Imutável', desc: 'Desbloqueie arquivos chattr +i, ache SUIDs e domine links/ISO.' },
+    { id: 'text_ninja', ico: '🧰', name: 'Ninja de Logs & Tar', desc: 'Domine tail -f, grep -R, dos2unix, iconv, tar/zip e dd.' },
+    { id: 'net_detective', ico: '🌐', name: 'Detetive de Rede & HW', desc: 'Domine ss, dig, tcpdump, ethtool, gpg e smartctl no RHEL 10.' },
     { id: 'bug_slayer', ico: '🔍', name: 'Olho de Sênior', desc: 'Resolva 5 desafios no modo Caça ao Bug.' },
     { id: 'sprint_fever', ico: '🔥', name: 'Fever Mode!', desc: 'Atinja combo x5 no Sprint de Reflexo.' },
     { id: 'boss_slayer', ico: '👑', name: 'Chefe da Sala de Guerra', desc: 'Derrote 2 Boss Fights de produção/RHCSA.' },
@@ -165,6 +167,8 @@ window.PG2 = window.PG2 || {};
     if (state.completedLessons['m5-flatpak']) unlockBadge('flatpak_user');
     if (state.completedLessons['m6-rpm-dnf']) unlockBadge('redhat_native');
     if (state.completedLessons['m6-chattr-bits'] && state.completedLessons['m6-links-iso']) unlockBadge('immutable_breaker');
+    if (state.completedLessons['m7-logs-text-encoding'] && state.completedLessons['m7-compress-dd-backup']) unlockBadge('text_ninja');
+    if (state.completedLessons['m8-net-ss-dns'] && state.completedLessons['m8-tcpdump-ethtool-wget']) unlockBadge('net_detective');
     if (Object.keys(state.solvedBugs).length >= 5) unlockBadge('bug_slayer');
     if (state.sprintBestCombo >= 5 || state.maxCombo >= 5) unlockBadge('sprint_fever');
 

@@ -1,5 +1,5 @@
 /* =====================================================================
-   42 MISSÕES CIRÚRGICAS — PRODUÇÃO (ANALISTA) + RHCSA V10 (RHEL 10)
+   50 MISSÕES CIRÚRGICAS — DIA A DIA + PRODUÇÃO + RHCSA V10 (RHEL 10)
    ===================================================================== */
 window.PG2 = window.PG2 || {};
 
@@ -10,7 +10,9 @@ window.PG2.CATEGORIES = [
   { id: 'jboss', icon: '☕', label: 'JBoss & SELinux', fullTitle: '☕ Módulo 4 · JBoss/JVM, SELinux, Firewall & Rede' },
   { id: 'users', icon: '👥', label: 'Users & Flatpak', fullTitle: '👥 Módulo 5 · Usuários, Sudo, Umask, ACL & Flatpak' },
   { id: 'rhel', icon: '🎩', label: 'RHEL, RPM & Core', fullTitle: '🎩 Módulo 6 · Red Hat (RHEL 10), RPM/DNF, FHS & Debug' },
-  { id: 'boss', icon: '🚨', label: 'Sala de Guerra & Boss Fights', fullTitle: '🚨 Módulo 7 · Sala de Guerra (Produção + RHCSA Speedrun)', isBoss: true },
+  { id: 'files', icon: '🧰', label: 'Arquivos & Texto', fullTitle: '🧰 Módulo 7 · Arquivos, Logs, Encoding, Tar/dd & Admin' },
+  { id: 'net', icon: '🌐', label: 'Rede, DNS & HW', fullTitle: '🌐 Módulo 8 · Rede (ss/dig/tcpdump), SSH/GPG & Hardware' },
+  { id: 'boss', icon: '🚨', label: 'Sala de Guerra & Boss Fights', fullTitle: '🚨 Módulo 9 · Sala de Guerra (Produção + RHCSA Speedrun)', isBoss: true },
 ];
 
 window.PG2.LESSONS = [
@@ -1297,7 +1299,283 @@ window.PG2.LESSONS = [
   },
 
   /* =================================================================
-     MÓDULO 7: 🚨 SALA DE GUERRA & BOSS FIGHTS (5)
+     MÓDULO 7: 🧰 ARQUIVOS, LOGS, ENCODING, COMPACTAÇÃO & ADMIN (4)
+     ================================================================= */
+  {
+    id: 'm7-nav-find-time',
+    category: 'files',
+    origin: 'DIA A DIA · ARQUIVOS & BUSCA',
+    diff: 'ALTO',
+    xp: 115,
+    rhcsaWeight: 8,
+    host: 'node1',
+    defaultTab: 'system',
+    manCmds: ['find', 'file'],
+    title: 'Navegação Ágil, tree, file, which/whereis & find por Tempo (-mtime/-xdev)',
+    desc: 'Domine a navegação e busca cirúrgica do dia a dia! 1) Veja o diretório atual (<code>pwd</code>), ordene logs do menor ao maior tamanho (<code>ls -lSr /var/log</code>) e visualize a árvore (<code>tree /opt/app</code>); 2) Inspecione tipo real com <code>file /usr/bin/ssh</code> e localize binários com <code>which ssh</code> e <code>whereis httpd</code>; 3) Ache logs alterados nos últimos 10 dias (<code>find /var/log -type f -mtime -10</code>) e pacotes RPM sem cruzar montagens externas (<code>find / -xdev -name "*.rpm"</code>).',
+    hint: 'pwd → ls -lSr /var/log → tree /opt/app → file /usr/bin/ssh → which ssh → whereis httpd → find /var/log -type f -mtime -10 → find / -xdev -name "*.rpm".',
+    why: 'No dia a dia de analista você precisa achar arquivos modificados recentemente (-mtime), identificar se um arquivo é binário/texto/CRLF (file) e evitar que o find trave entrando em compartilhamentos NFS (-xdev).',
+    scenario: { host: 'node1' },
+    solution: [
+      'pwd',
+      'ls -lSr /var/log',
+      'tree /opt/app',
+      'file /usr/bin/ssh',
+      'which ssh',
+      'whereis httpd',
+      'find /var/log -type f -mtime -10',
+      'find / -xdev -name "*.rpm"',
+    ],
+    steps: [
+      { id: 'nav', label: 'Ordenar logs por tamanho (ls -lSr) e ver árvore (tree /opt/app)', check: (s) => s.cmdMatched(/^ls\s+.*-lSr/) && s.cmdMatched(/^tree\b/) },
+      { id: 'type', label: 'Checar tipo com file e localizar binários (which + whereis)', check: (s) => s.cmdMatched(/^file\s+/) && s.cmdMatched(/^which\s+/) && s.cmdMatched(/^whereis\s+/) },
+      { id: 'mtime', label: 'Buscar arquivos alterados nos últimos 10 dias (find ... -mtime -10)', check: (s) => s.cmdMatched(/find\s+.*-mtime\s+-10/) },
+      { id: 'xdev', label: 'Buscar .rpm ignorando mounts externos (find / -xdev)', check: (s) => s.cmdMatched(/find\s+.*-xdev/) },
+    ],
+  },
+
+  {
+    id: 'm7-logs-text-encoding',
+    category: 'files',
+    origin: 'DIA A DIA · LOGS & TEXTO',
+    diff: 'CRÍTICO',
+    xp: 130,
+    rhcsaWeight: 8,
+    host: 'prod-jboss01',
+    defaultTab: 'system',
+    manCmds: ['sed', 'dos2unix'],
+    title: 'Logs ao Vivo (tail -f), grep -R, sed -n, dos2unix & iconv',
+    desc: 'Um script enviado por um colega no Windows falha com <code>^M: bad interpreter</code> e um CSV de clientes veio com acentos quebrados! 1) Leia início (<code>head -n 5 /var/log/messages</code>) e acompanhe ao vivo (<code>tail -f /var/log/messages</code>); 2) Busque erros recursivamente (<code>grep -R "ERROR" /var/log/</code>) e filtre com <code>sed -n \'/ERROR/p\' /var/log/messages</code>; 3) Corrija CRLF com <code>dos2unix /opt/scripts/deploy_win.sh</code>; 4) Converta o CSV com <code>iconv -f ISO-8859-1 -t UTF-8 /tmp/clientes.csv > /tmp/clientes_utf8.csv</code>.',
+    hint: 'head -n 5 /var/log/messages → tail -f /var/log/messages → grep -R "ERROR" /var/log/ → sed -n \'/ERROR/p\' /var/log/messages → dos2unix /opt/scripts/deploy_win.sh → iconv -f ISO-8859-1 -t UTF-8 /tmp/clientes.csv > /tmp/clientes_utf8.csv.',
+    why: 'O erro ^M (CRLF do Windows em scripts .sh) e arquivos ISO-8859-1 quebrando UTF-8 em cargas de banco acontecem toda semana em empresas. Resolver com dos2unix e iconv economiza horas!',
+    scenario: {
+      host: 'prod-jboss01',
+      files: {
+        '/var/log/messages': 'Dec 17 11:50:01 prod-jboss01 systemd[1]: Started JBoss EAP.\nDec 17 11:52:14 prod-jboss01 kernel: TCP: eth0 link up\nDec 17 11:55:02 prod-jboss01 app[4821]: ERROR Connection timeout to db-prod:5432\nDec 17 11:55:09 prod-jboss01 app[4821]: ERROR Retry 1/3 failed on VendasDS\nDec 17 11:56:00 prod-jboss01 app[4821]: INFO Connection restored\n',
+        '/opt/scripts/deploy_win.sh': '#!/bin/bash\\r\\necho "Deploy iniciado"\\r\\n',
+        '/tmp/clientes.csv': 'id;nome;cidade\n1;Joao;Sao Paulo\n2;Jose;Brasilia\n',
+      },
+    },
+    solution: [
+      'head -n 5 /var/log/messages',
+      'tail -f /var/log/messages',
+      'grep -R "ERROR" /var/log/',
+      "sed -n '/ERROR/p' /var/log/messages",
+      'dos2unix /opt/scripts/deploy_win.sh',
+      'iconv -f ISO-8859-1 -t UTF-8 /tmp/clientes.csv > /tmp/clientes_utf8.csv',
+    ],
+    steps: [
+      { id: 'headtail', label: 'Inspecionar início (head) e seguir log ao vivo (tail -f)', check: (s) => s.cmdMatched(/^head\b/) && s.cmdMatched(/^tail\s+-f/) },
+      { id: 'grepsed', label: 'Caçar erros com grep -R e isolar linhas com sed -n', check: (s) => s.cmdMatched(/^grep\s+.*-[rR]/) && s.cmdMatched(/^sed\s+-n/) },
+      { id: 'dos2unix', label: 'Remover quebras CRLF do Windows (dos2unix /opt/scripts/deploy_win.sh)', check: (s) => s.flags.dos2unixDone },
+      { id: 'iconv', label: 'Converter CSV para UTF-8 com iconv', check: (s) => !!s.files['/tmp/clientes_utf8.csv'] },
+    ],
+  },
+
+  {
+    id: 'm7-compress-dd-backup',
+    category: 'files',
+    origin: 'DIA A DIA · BACKUP & TAR/DD',
+    diff: 'ALTO',
+    xp: 135,
+    rhcsaWeight: 10,
+    host: 'node2',
+    defaultTab: 'storage',
+    manCmds: ['tar', 'dd'],
+    title: 'Maiores Pastas (du | sort), tar.bz2 (-C), zip & Backup Binário (dd + md5sum)',
+    desc: '1) Descubra quem mais consome disco em <code>/var/log</code> ordenado do maior ao menor (<code>du -sk /var/log/* | sort -rn</code>); 2) Crie um backup bzip2 (<code>tar -cjvf /tmp/logs.tar.bz2 /var/log</code>) e extraia em destino separado (<code>tar -xvf /tmp/logs.tar.bz2 -C /tmp/restore</code>); 3) Crie um <code>.zip</code> interoperável (<code>zip -r /tmp/app.zip /opt/app</code>); 4) Salve uma cópia binária do MBR (<code>dd if=/dev/sda of=/tmp/mbr.bak bs=512 count=1</code>) e gere o hash (<code>md5sum /tmp/mbr.bak</code>).',
+    hint: 'du -sk /var/log/* | sort -rn → tar -cjvf /tmp/logs.tar.bz2 /var/log → tar -xvf /tmp/logs.tar.bz2 -C /tmp/restore → zip -r /tmp/app.zip /opt/app → dd if=/dev/sda of=/tmp/mbr.bak bs=512 count=1 → md5sum /tmp/mbr.bak.',
+    why: 'du -sk * | sort -rn é o atalho nº 1 para achar pastas gigantes; tar -C evita extrair lixo no diretório atual; e dd + md5sum garantem integridade em clonagens e backups críticos.',
+    scenario: { host: 'node2' },
+    solution: [
+      'du -sk /var/log/* | sort -rn',
+      'tar -cjvf /tmp/logs.tar.bz2 /var/log',
+      'tar -xvf /tmp/logs.tar.bz2 -C /tmp/restore',
+      'zip -r /tmp/app.zip /opt/app',
+      'dd if=/dev/sda of=/tmp/mbr.bak bs=512 count=1',
+      'md5sum /tmp/mbr.bak',
+    ],
+    steps: [
+      { id: 'du', label: 'Rankear maiores pastas com du -sk ... | sort -rn', check: (s) => s.cmdMatched(/^du\s+.*sort/) },
+      { id: 'tar', label: 'Empacotar tar.bz2 e extrair com -C /tmp/restore', check: (s) => !!s.files['/tmp/logs.tar.bz2'] && s.cmdMatched(/^tar\s+.*-x.*-C\s+\/tmp\/restore/) },
+      { id: 'zip', label: 'Gerar arquivo zip recursivo (zip -r /tmp/app.zip)', check: (s) => !!s.files['/tmp/app.zip'] },
+      { id: 'dd', label: 'Fazer backup MBR com dd e validar integridade (md5sum)', check: (s) => !!s.files['/tmp/mbr.bak'] && s.cmdMatched(/^(md5sum|sha256sum)\s+/) },
+    ],
+  },
+
+  {
+    id: 'm7-ownership-users-power',
+    category: 'files',
+    origin: 'DIA A DIA · ADMIN & ENERGIA',
+    diff: 'ALTO',
+    xp: 125,
+    rhcsaWeight: 8,
+    host: 'node1',
+    defaultTab: 'system',
+    manCmds: ['useradd', 'shutdown'],
+    title: 'chown -R, usermod/groupmod/userdel -r, alias & shutdown Programado (-c)',
+    desc: 'Rotina completa de manutenção de servidor! 1) Corrija dono/grupo recursivamente (<code>chown -R jboss:jboss /opt/app</code>); 2) Renomeie o grupo <code>oldgroup</code> para <code>devops</code> (<code>groupmod -n devops oldgroup</code>); 3) Converta <code>svc_backup</code> para conta sem shell no grupo <code>devops</code> (<code>usermod -s /sbin/nologin -G devops svc_backup</code>); 4) Desligue o ex-colaborador removendo a home (<code>userdel -r ex_colab</code>); 5) Crie um <code>alias ll=\'ls -lh\'</code>; 6) Agende e depois <strong>cancele</strong> um reboot programado (<code>shutdown -r +30 "Manutencao"</code> → <code>shutdown -c</code>).',
+    hint: 'chown -R jboss:jboss /opt/app → groupmod -n devops oldgroup → usermod -s /sbin/nologin -G devops svc_backup → userdel -r ex_colab → alias ll=\'ls -lh\' → shutdown -r +30 "Manutencao" → shutdown -c.',
+    why: 'Permissões quebradas (chown -R), desligamento limpo de contas (userdel -r) e saber cancelar um shutdown programado (shutdown -c) evitam incidentes sérios no ambiente corporativo.',
+    scenario: {
+      host: 'node1',
+      groups: { oldgroup: 2050, jboss: 991 },
+      users: {
+        svc_backup: { uid: 1080, gid: 1080, groups: ['svc_backup'], shell: '/bin/bash', home: '/home/svc_backup' },
+        ex_colab: { uid: 1081, gid: 1081, groups: ['ex_colab'], shell: '/bin/bash', home: '/home/ex_colab' },
+      },
+    },
+    solution: [
+      'chown -R jboss:jboss /opt/app',
+      'groupmod -n devops oldgroup',
+      'usermod -s /sbin/nologin -G devops svc_backup',
+      'userdel -r ex_colab',
+      "alias ll='ls -lh'",
+      'shutdown -r +30 "Manutencao agendada"',
+      'shutdown -c',
+    ],
+    steps: [
+      { id: 'chown', label: 'Aplicar chown -R jboss:jboss /opt/app', check: (s) => s.dirMeta['/opt/app']?.owner === 'jboss:jboss' },
+      { id: 'mod', label: 'Renomear grupo (groupmod -n) e ajustar conta (usermod -s /sbin/nologin)', check: (s) => !!s.groups.devops && !s.groups.oldgroup && s.users.svc_backup?.shell === '/sbin/nologin' },
+      { id: 'del', label: 'Remover ex_colab com diretório home (userdel -r ex_colab)', check: (s) => !s.users.ex_colab },
+      { id: 'shut', label: 'Criar alias e testar shutdown -r +30 seguido de shutdown -c', check: (s) => s.cmdMatched(/^alias\s+/) && s.flags.shutdownScheduled && s.flags.shutdownCancelled },
+    ],
+  },
+
+  /* =================================================================
+     MÓDULO 8: 🌐 REDE, DNS, SSH/GPG & HARDWARE / RPM PRO (4)
+     ================================================================= */
+  {
+    id: 'm8-net-ss-dns',
+    category: 'net',
+    origin: 'DIA A DIA · REDE & DNS',
+    diff: 'CRÍTICO',
+    xp: 135,
+    rhcsaWeight: 10,
+    host: 'node1',
+    defaultTab: 'system',
+    manCmds: ['ss', 'dig'],
+    title: 'Triage de Rede RHEL 10: ip link, ss -tulnp, dig, nslookup, host & /proc/net/dev',
+    desc: 'No RHEL 10, <code>ip</code> e <code>ss</code> substituem os antigos <code>ifconfig</code> e <code>netstat</code>! 1) Veja status das interfaces (<code>ip link show</code>) e todas as portas/PIDs ouvindo (<code>ss -tulnp</code>); 2) Valide DNS direto (<code>dig empresa.local</code>) e reverso PTR (<code>dig -x 10.129.203.120</code>); 3) Teste também <code>nslookup empresa.local</code> e <code>host empresa.local</code>; 4) Cheque contadores de pacotes/drops em <code>cat /proc/net/dev</code>.',
+    hint: 'ip link show → ss -tulnp → dig empresa.local → dig -x 10.129.203.120 → nslookup empresa.local → host empresa.local → cat /proc/net/dev.',
+    why: '90% dos chamados de "o sistema não conecta" se resolvem em 15 segundos com ss -tulnp (a porta subiu? em 0.0.0.0 ou só 127.0.0.1?) e dig (o DNS está resolvendo para o IP certo?).',
+    scenario: { host: 'node1' },
+    solution: [
+      'ip link show',
+      'ss -tulnp',
+      'dig empresa.local',
+      'dig -x 10.129.203.120',
+      'nslookup empresa.local',
+      'host empresa.local',
+      'cat /proc/net/dev',
+    ],
+    steps: [
+      { id: 'linkss', label: 'Auditar link (ip link show) e portas/PIDs abertos (ss -tulnp)', check: (s) => s.cmdMatched(/^ip\s+link/) && s.cmdMatched(/^(ss|netstat)\s+/) },
+      { id: 'dig', label: 'Testar DNS direto (dig) e reverso PTR (dig -x)', check: (s) => s.cmdMatched(/^dig\s+(?!-x)/) && s.cmdMatched(/^dig\s+-x/) },
+      { id: 'ns', label: 'Confirmar resolução com nslookup e host', check: (s) => s.cmdMatched(/^nslookup\s+/) && s.cmdMatched(/^host\s+/) },
+      { id: 'procnet', label: 'Inspecionar estatísticas da NIC em /proc/net/dev', check: (s) => s.cmdMatched(/\/proc\/net\/dev/) },
+    ],
+  },
+
+  {
+    id: 'm8-tcpdump-ethtool-wget',
+    category: 'net',
+    origin: 'DIA A DIA · REDE AVANÇADA',
+    diff: 'ALTO',
+    xp: 140,
+    rhcsaWeight: 8,
+    host: 'prod-jboss01',
+    defaultTab: 'monitor',
+    manCmds: ['tcpdump', 'wget'],
+    title: 'Sniffing (tcpdump), NIC (ethtool), IP Forward, wget -c & Samba (smbclient)',
+    desc: 'Ferramentas avançadas de rede para provar onde o pacote para! 1) Cheque velocidade/duplex real da placa com <code>ethtool eth0</code>; 2) Capture tráfego HTTP na interface (<code>tcpdump -i eth0 tcp port 80</code>); 3) Ative o encaminhamento IPv4 no kernel (<code>echo 1 > /proc/sys/net/ipv4/ip_forward</code>); 4) Retome o download interrompido de um patch (<code>wget -c https://mirror.empresa.local/patch.rpm</code>); 5) Liste compartilhamentos Windows/Samba com <code>smbclient -L //fileserver.local</code>.',
+    hint: 'ethtool eth0 → tcpdump -i eth0 tcp port 80 → echo 1 > /proc/sys/net/ipv4/ip_forward → wget -c https://mirror.empresa.local/patch.rpm → smbclient -L //fileserver.local.',
+    why: 'Quando o time de rede diz "o firewall está liberado", um tcpdump prova na hora se o SYN está chegando ou sendo dropado! E wget -c + smbclient salvam em transferências e integrações com servidores Windows.',
+    scenario: { host: 'prod-jboss01' },
+    solution: [
+      'ethtool eth0',
+      'tcpdump -i eth0 tcp port 80',
+      'echo 1 > /proc/sys/net/ipv4/ip_forward',
+      'wget -c https://mirror.empresa.local/patch.rpm',
+      'smbclient -L //fileserver.local',
+    ],
+    steps: [
+      { id: 'eth', label: 'Checar link físico e velocidade da NIC (ethtool eth0)', check: (s) => s.cmdMatched(/^ethtool\s+/) },
+      { id: 'pcap', label: 'Capturar pacotes HTTP ao vivo (tcpdump ... port 80)', check: (s) => s.cmdMatched(/^tcpdump\b/) },
+      { id: 'fwd', label: 'Ativar roteamento IPv4 (/proc/sys/net/ipv4/ip_forward = 1)', check: (s) => (s.files['/proc/sys/net/ipv4/ip_forward'] || '').trim() === '1' },
+      { id: 'wsmb', label: 'Retomar download (wget -c) e listar shares Windows (smbclient -L)', check: (s) => s.cmdMatched(/^wget\s+.*-c/) && s.cmdMatched(/^smbclient\s+-L/) },
+    ],
+  },
+
+  {
+    id: 'm8-ssh-gpg-security',
+    category: 'net',
+    origin: 'DIA A DIA · SSH & GPG',
+    diff: 'ALTO',
+    xp: 130,
+    rhcsaWeight: 8,
+    host: 'node1',
+    defaultTab: 'system',
+    manCmds: ['gpg', 'openssl'],
+    title: 'Login SSH Sem Senha (ssh-copy-id) & Criptografia de Arquivos com GPG',
+    desc: 'Automatize acessos seguros e proteja arquivos sensíveis em trânsito! 1) Gere um par de chaves modernas Ed25519 (<code>ssh-keygen -t ed25519</code>); 2) Copie sua chave pública para o servidor destino (<code>ssh-copy-id admin@node2</code>) e valide o acesso (<code>ssh -p 22 admin@node2</code>); 3) Criptografe <code>/tmp/credenciais.txt</code> com senha simétrica usando <code>gpg -c /tmp/credenciais.txt</code>; 4) Teste a descriptografia com <code>gpg -d /tmp/credenciais.txt.gpg</code>.',
+    hint: 'ssh-keygen -t ed25519 → ssh-copy-id admin@node2 → ssh -p 22 admin@node2 → gpg -c /tmp/credenciais.txt → gpg -d /tmp/credenciais.txt.gpg.',
+    why: 'ssh-copy-id configura ~/.ssh/authorized_keys com permissões exatas sem erro humano; e gpg -c evita enviar senhas/dumps em texto puro por e-mail ou ticket.',
+    scenario: {
+      host: 'node1',
+      files: {
+        '/tmp/credenciais.txt': 'DB_HOST=db-prod.empresa.local\nDB_PASS=SuperSecret#2026\n',
+      },
+    },
+    solution: [
+      'ssh-keygen -t ed25519',
+      'ssh-copy-id admin@node2',
+      'ssh -p 22 admin@node2',
+      'gpg -c /tmp/credenciais.txt',
+      'gpg -d /tmp/credenciais.txt.gpg',
+    ],
+    steps: [
+      { id: 'key', label: 'Gerar par de chaves SSH (ssh-keygen)', check: (s) => s.flags.sshKeyGenerated },
+      { id: 'copyid', label: 'Instalar chave no destino (ssh-copy-id) e testar conexão ssh', check: (s) => s.flags.sshCopyIdDone && s.cmdMatched(/^ssh\s+/) },
+      { id: 'gpgenc', label: 'Criptografar arquivo sensível com gpg -c /tmp/credenciais.txt', check: (s) => !!s.files['/tmp/credenciais.txt.gpg'] },
+      { id: 'gpgdec', label: 'Validar descriptografia com gpg -d /tmp/credenciais.txt.gpg', check: (s) => s.cmdMatched(/^gpg\s+(-d|--decrypt)/) },
+    ],
+  },
+
+  {
+    id: 'm8-hw-smart-rpm-deep',
+    category: 'net',
+    origin: 'RHEL 10 · HARDWARE & RPM PRO',
+    diff: 'ALTO',
+    xp: 140,
+    rhcsaWeight: 10,
+    host: 'node2',
+    defaultTab: 'monitor',
+    manCmds: ['smartctl', 'rpm'],
+    title: 'Hardware (dmidecode/lspci), S.M.A.R.T. (smartctl), watch & Auditoria RPM Pro',
+    desc: 'Auditoria de infraestrutura nível sênior! 1) Inspecione placa-mãe/BIOS/RAM (<code>dmidecode -q</code>) e barramento PCI (<code>lspci -tv</code>); 2) Verifique saúde S.M.A.R.T. do disco antes que ele morra (<code>smartctl -i /dev/sda</code> e <code>smartctl -A /dev/sda</code>); 3) Monitore interrupções em tempo real (<code>watch -n1 \'cat /proc/interrupts\'</code>); 4) Liste os maiores pacotes RPM do RHEL 10 (<code>rpm -qa --qf \'%10{SIZE}\\t%{NAME}\\n\' | sort -k1,1n</code>) e veja o histórico de patches de segurança (<code>rpm -q --changelog httpd</code>).',
+    hint: 'dmidecode -q → lspci -tv → smartctl -i /dev/sda → smartctl -A /dev/sda → watch -n1 \'cat /proc/interrupts\' → rpm -qa --qf \'%10{SIZE}\\t%{NAME}\\n\' | sort -k1,1n → rpm -q --changelog httpd.',
+    why: 'smartctl antecipa falhas físicas de disco (Reallocated_Sector_Ct); watch atualiza qualquer diagnóstico ao vivo; e rpm --changelog comprova para auditorias de segurança se um CVE já foi corrigido via backport da Red Hat!',
+    scenario: { host: 'node2' },
+    solution: [
+      'dmidecode -q',
+      'lspci -tv',
+      'smartctl -i /dev/sda',
+      'smartctl -A /dev/sda',
+      "watch -n1 'cat /proc/interrupts'",
+      "rpm -qa --qf '%10{SIZE}\\t%{NAME}\\n' | sort -k1,1n",
+      'rpm -q --changelog httpd',
+    ],
+    steps: [
+      { id: 'hw', label: 'Auditar hardware (dmidecode -q) e dispositivos PCI (lspci -tv)', check: (s) => s.cmdMatched(/^dmidecode\b/) && s.cmdMatched(/^lspci\b/) },
+      { id: 'smart', label: 'Checar saúde S.M.A.R.T. do disco (smartctl -i e smartctl -A)', check: (s) => s.cmdMatched(/^smartctl\s+-i/) && s.cmdMatched(/^smartctl\s+-A/) },
+      { id: 'watch', label: 'Monitorar /proc/interrupts ao vivo com watch -n1', check: (s) => s.cmdMatched(/^watch\b/) },
+      { id: 'rpmdeep', label: 'Rankear RPMs por tamanho (--qf SIZE) e checar --changelog', check: (s) => s.cmdMatched(/^rpm\s+.*--qf/) && s.cmdMatched(/^rpm\s+.*--changelog/) },
+    ],
+  },
+
+  /* =================================================================
+     MÓDULO 9: 🚨 SALA DE GUERRA & BOSS FIGHTS (5)
      ================================================================= */
   {
     id: 'boss-1-jboss-ghost',

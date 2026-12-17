@@ -751,6 +751,47 @@ kbd {
 .pill-prod { background: var(--violet-dim); color: var(--violet); }
 .pill-rhcsa { background: var(--sky-dim); color: var(--sky); }
 .pill-rhel { background: rgba(238, 0, 0, 0.2); color: #fda4af; border: 1px solid rgba(238, 0, 0, 0.35); }
+.pill-daily { background: var(--amber-dim); color: var(--amber); }
+
+/* Searchable Command Reference inside Cola de Guerra */
+.cmd-lib-controls {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-bottom: 10px;
+}
+
+.cmd-lib-search {
+  flex: 1;
+  min-width: 240px;
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-void);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  outline: none;
+}
+
+.cmd-lib-search:focus {
+  border-color: var(--green);
+}
+
+.cmd-lib-count {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  color: var(--green);
+  font-weight: 700;
+}
+
+.cmd-lib-scroll {
+  max-height: 420px;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+}
 
 /* =====================================================================
    CENTER WORKSPACE (MISSION + LIVE STEPS + TERMINAL)

@@ -6,7 +6,7 @@ window.PG2 = window.PG2 || {};
 document.addEventListener('DOMContentLoaded', () => {
   const {
     State, SoundFX, launchConfetti, floatXP, showToast,
-    CATEGORIES, LESSONS, SPRINT_DRILLS, BUG_HUNTS, CHEATSHEET_CARDS,
+    CATEGORIES, LESSONS, SPRINT_DRILLS, BUG_HUNTS, CHEATSHEET_CARDS, COMMAND_LIBRARY,
     SystemSim, InspectorUI, TerminalUI,
   } = window.PG2;
 
@@ -139,7 +139,8 @@ document.addEventListener('DOMContentLoaded', () => {
       const dot = rec ? (rec.mastered ? '★' : '✓') : '○';
       const isRhcsa = l.origin.includes('RHCSA');
       const isRhel = l.origin.includes('RHEL 10');
-      const pillCls = isRhel ? 'pill-rhel' : isRhcsa ? 'pill-rhcsa' : 'pill-prod';
+      const isDaily = l.origin.includes('DIA A DIA');
+      const pillCls = isRhel ? 'pill-rhel' : isRhcsa ? 'pill-rhcsa' : isDaily ? 'pill-daily' : 'pill-prod';
       return `
         <button class="lesson-item ${isActive ? 'active' : ''} ${rec ? (rec.mastered ? 'done mastered' : 'done') : ''}" data-lesson="${l.id}">
           <span class="lesson-status-dot">${dot}</span>
@@ -571,7 +572,45 @@ document.addEventListener('DOMContentLoaded', () => {
         </table>
       </div>`;
 
-    grid.innerHTML = radarCard + cardsHtml + pdfFixes;
+    const cmdLibHtml = `
+      <div class="cheat-card full">
+        <h3>📚 Biblioteca Rápida de Comandos RHEL 10 (Guia dos 500 Comandos — Modernizado p/ Produção)</h3>
+        <div class="cmd-lib-controls">
+          <input type="text" id="cmd-lib-search" class="cmd-lib-search" placeholder="🔍 Filtrar comando ou função (ex: rpm, dns, ss, tar, chattr, dos2unix, smartctl, jboss)..." autocomplete="off" />
+          <span class="cmd-lib-count" id="cmd-lib-count">${(COMMAND_LIBRARY || []).length} comandos</span>
+        </div>
+        <div class="cmd-lib-scroll">
+          <table class="cheat-table">
+            <thead><tr><th>Categoria</th><th>Comando (RHEL 10)</th><th>O que faz no dia a dia</th></tr></thead>
+            <tbody id="cmd-lib-tbody"></tbody>
+          </table>
+        </div>
+      </div>`;
+
+    grid.innerHTML = radarCard + cardsHtml + cmdLibHtml + pdfFixes;
+
+    const renderCmdRows = (q = '') => {
+      const needle = q.trim().toLowerCase();
+      const rows = (COMMAND_LIBRARY || []).filter((r) =>
+        !needle ||
+        r.cat.toLowerCase().includes(needle) ||
+        r.cmd.toLowerCase().includes(needle) ||
+        r.desc.toLowerCase().includes(needle)
+      );
+      const tbody = document.getElementById('cmd-lib-tbody');
+      const cnt = document.getElementById('cmd-lib-count');
+      if (cnt) cnt.textContent = `${rows.length} de ${(COMMAND_LIBRARY || []).length} comandos`;
+      if (tbody) {
+        tbody.innerHTML = rows.map((r) => `
+          <tr>
+            <td><span class="pill-mini pill-rhel">${esc(r.cat)}</span></td>
+            <td><code>${esc(r.cmd)}</code></td>
+            <td>${esc(r.desc)}</td>
+          </tr>`).join('') || '<tr><td colspan="3" style="color:var(--text-muted)">Nenhum comando encontrado para esse filtro.</td></tr>';
+      }
+    };
+    renderCmdRows('');
+    document.getElementById('cmd-lib-search')?.addEventListener('input', (e) => renderCmdRows(e.target.value));
   }
 
   /* =================================================================

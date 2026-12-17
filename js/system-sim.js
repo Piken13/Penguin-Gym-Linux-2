@@ -58,6 +58,10 @@ window.PG2 = window.PG2 || {};
         '/proc/version': 'Linux version 6.12.0-55.el10.x86_64 (mockbuild@x86-64-01.build.eng.rdu2.redhat.com) (gcc (GCC) 14.2.1 (Red Hat 14.2.1-3)) #1 SMP PREEMPT_DYNAMIC\n',
         '/proc/mounts': '/dev/sda1 / xfs rw,seclabel,relatime 0 0\nproc /proc proc rw,nosuid,nodev,noexec,relatime 0 0\nsysfs /sys sysfs rw,seclabel,nosuid,nodev,noexec 0 0\n',
         '/proc/swaps': 'Filename\t\tType\t\tSize\t\tUsed\tPriority\n/dev/sda2               partition\t1048572\t\t43008\t-2\n',
+        '/proc/net/dev': 'Inter-|   Receive                                                |  Transmit\n face |bytes    packets errs drop fifo frame compressed multicast|bytes    packets errs drop\n    lo: 4821900   12400    0    0    0     0          0         0  4821900   12400    0    0\n  eth0: 984210400  812400    0    0    0     0          0      1420 412890100  520140    0    0\n',
+        '/proc/interrupts': '           CPU0       CPU1       CPU2       CPU3\n  0:         42          0          0          0   IO-APIC   2-edge      timer\n 24:      18420      19110      17890      18040   PCI-MSI   virtio0-input\n 25:      94210      91880      95100      93400   PCI-MSI   virtio1-req\n',
+        '/proc/sys/net/ipv4/ip_forward': '0\n',
+        '/var/log/messages': 'Dec 17 11:50:01 node1 systemd[1]: Started OpenSSH server daemon.\nDec 17 11:52:14 node1 kernel: virtio_net eth0: link up 1000Mb/s Full Duplex\nDec 17 11:55:02 node1 app[4821]: ERROR Connection timeout to db-prod:5432\nDec 17 11:56:00 node1 app[4821]: INFO Connection restored\n',
         '/opt/jboss/standalone/deployments/app-vendas.war.failed':
           '{"WFLYCTL0080: Failed services" => {"jboss.undertow.deployment.default-server.default-host./vendas" => "java.sql.SQLException: Timeout waiting for idle connection in VendasDS pool (max-pool-size=20 exhausted)"}}\n',
         '/opt/jboss/standalone/log/server.log':
@@ -168,6 +172,10 @@ window.PG2 = window.PG2 || {};
         fuserKilledIso: false,
         sighupSent: false,
         rsyncDone: false,
+        dos2unixDone: false,
+        shutdownScheduled: false,
+        shutdownCancelled: false,
+        sshCopyIdDone: false,
       };
     }
 
@@ -549,11 +557,14 @@ window.PG2 = window.PG2 || {};
           return { out: `sed: não foi possível ler ${srcPath}: Arquivo ou diretório inexistente`, tone: 'err' };
         }
         let lines = raw.split('\n');
-        if (/#\/d/.test(beforePipe)) {
-          lines = lines.filter((l) => !/^\s*#/.test(l));
-        }
-        if (/\^\$\/d/.test(beforePipe)) {
-          lines = lines.filter((l) => l.trim().length > 0);
+        const printMatch = beforePipe.match(/-n\s+["']\/([^/]+)\/p["']/);
+        if (printMatch) {
+          const rx = new RegExp(printMatch[1]);
+          lines = lines.filter((l) => rx.test(l));
+        } else {
+          if (/1d/.test(beforePipe)) lines = lines.slice(1);
+          if (/#\/d/.test(beforePipe)) lines = lines.filter((l) => !/^\s*#/.test(l));
+          if (/\^\$\/d/.test(beforePipe)) lines = lines.filter((l) => l.trim().length > 0);
         }
         const subM = beforePipe.match(/s\/([^/]+)\/([^/]*)\/g?/);
         let result = lines.join('\n').trim() + '\n';
@@ -566,7 +577,7 @@ window.PG2 = window.PG2 || {};
           this.files[dest] = append ? (this.files[dest] || '') + result : result;
           return { out: `${result.trimEnd()}\n✅ Saída gravada simultaneamente em ${dest} via tee!`, tone: 'ok' };
         }
-        return { out: result.trimEnd(), tone: 'out' };
+        return { out: result.trimEnd() || '(nenhuma linha correspondente)', tone: 'ok' };
       }
 
       // ---- TRUNCATE / : > LOG ----
@@ -971,6 +982,12 @@ window.PG2 = window.PG2 || {};
       }
 
       if (/^du\b/.test(cmd)) {
+        if (/sort/.test(cmd)) {
+          return {
+            out: '482100\t/var/log/journal\n142800\t/var/log/audit\n38400\t/var/log/httpd\n12100\t/var/log/messages\n✅ Pastas rankeadas em KB da maior para a menor!',
+            tone: 'ok',
+          };
+        }
         return {
           out: '1.8G\t/opt/jboss/standalone\n210M\t/opt/jboss/modules\n18M\t/opt/jboss/bin\n(Total real visível: ~2.0G — mas df -h acusa 50G/100%! Suspeita clássica de arquivo deletado ainda aberto!)',
           tone: 'warn',
@@ -1392,9 +1409,67 @@ window.PG2 = window.PG2 || {};
         this.files['/etc/resolv.conf'] = `search ${this.network.search || 'lab.example.com'}\nnameserver ${this.network.dns}\n`;
         return { out: `Connection successfully activated (IP ${this.network.ip}, GW ${this.network.gw}).`, tone: 'ok' };
       }
+      if (/^ip\s+link/.test(cmd)) return { out: '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN\n2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP qlen 1000', tone: 'ok' };
       if (/^ip\s+a/.test(cmd)) return { out: `2: eth0: <BROADCAST,MULTICAST,UP>\n    inet ${this.network.ip} brd 10.129.203.255 scope global noprefixroute eth0`, tone: 'out' };
       if (/^ip\s+route/.test(cmd)) return { out: `default via ${this.network.gw} dev eth0 proto static metric 100`, tone: 'out' };
       if (/^ping\b/.test(cmd)) return { out: `PING ${this.network.gw} 56(84) bytes of data.\n64 bytes from ${this.network.gw}: icmp_seq=1 ttl=64 time=0.41 ms\n64 bytes from ${this.network.gw}: icmp_seq=2 ttl=64 time=0.38 ms\n2 packets transmitted, 2 received, 0% packet loss`, tone: 'ok' };
+
+      if (/^ss\b/.test(cmd)) {
+        return {
+          out: 'Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process\ntcp   LISTEN 0      128    0.0.0.0:22          0.0.0.0:*         users:(("sshd",pid=985,fd=3))\ntcp   LISTEN 0      511    *:80                *:*               users:(("httpd",pid=2102,fd=4))\ntcp   LISTEN 0      128    0.0.0.0:8080        0.0.0.0:*         users:(("java",pid=4821,fd=114))\n✅ ss -tulnp (padrão moderno RHEL 10)!',
+          tone: 'ok',
+        };
+      }
+      if (/^netstat\b/.test(cmd)) {
+        return {
+          out: 'Proto Local Address           State       PID/Program name\ntcp   0.0.0.0:22              LISTEN      985/sshd\ntcp   0.0.0.0:8080            LISTEN      4821/java\n💡 Dica RHEL 10: prefira "ss -tulnp" (netstat/net-tools é legado e pode não vir instalado!).',
+          tone: 'warn',
+        };
+      }
+      if (/^dig\b/.test(cmd)) {
+        if (/-x\s+(\S+)/.test(cmd)) {
+          const ip = cmd.match(/-x\s+(\S+)/)[1];
+          return { out: `;; ANSWER SECTION:\n120.203.129.10.in-addr.arpa. 300 IN PTR node1.lab.example.com.\n;; Query time: 2 msec (DNS Reverso PTR para ${ip} OK!)`, tone: 'ok' };
+        }
+        const host = cmd.replace(/^dig\s+/, '').trim().split(/\s+/)[0] || 'empresa.local';
+        return { out: `;; ANSWER SECTION:\n${host}.         300 IN A   10.129.203.120\n;; Query time: 3 msec  SERVER: 10.129.203.112#53`, tone: 'ok' };
+      }
+      if (/^nslookup\s+(\S+)/.test(cmd)) {
+        const h = cmd.match(/^nslookup\s+(\S+)/)[1];
+        return { out: `Server:\t\t10.129.203.112\nAddress:\t10.129.203.112#53\n\nName:\t${h}\nAddress: 10.129.203.120`, tone: 'ok' };
+      }
+      if (/^host\s+(\S+)/.test(cmd)) {
+        const h = cmd.match(/^host\s+(\S+)/)[1];
+        return { out: `${h} has address 10.129.203.120`, tone: 'ok' };
+      }
+      if (/^whois\s+(\S+)/.test(cmd)) {
+        const d = cmd.match(/^whois\s+(\S+)/)[1];
+        return { out: `Domain Name: ${d.toUpperCase()}\nRegistrar: Empresa Corp DNS\nStatus: active`, tone: 'out' };
+      }
+      if (/^ethtool\s+(\S+)/.test(cmd)) {
+        const nic = cmd.match(/^ethtool\s+(\S+)/)[1];
+        return { out: `Settings for ${nic}:\n\tSpeed: 1000Mb/s\n\tDuplex: Full\n\tAuto-negotiation: on\n\tLink detected: yes`, tone: 'ok' };
+      }
+      if (/^tcpdump\b/.test(cmd)) {
+        return {
+          out: 'listening on eth0, link-type EN10MB (Ethernet), snapshot length 262144 bytes\n12:04:11.102 IP 10.129.203.50.54120 > 10.129.203.120.http: Flags [S], seq 1928412\n12:04:11.103 IP 10.129.203.120.http > 10.129.203.50.54120: Flags [S.], ack 1928413\n2 packets captured, 2 packets received by filter (handshake TCP OK!)',
+          tone: 'ok',
+        };
+      }
+      if (/^wget\b/.test(cmd)) {
+        const isResume = /\s-c\b/.test(cmd);
+        const url = cmd.match(/https?:\/\/\S+/)?.[0] || 'https://mirror.empresa.local/patch.rpm';
+        return {
+          out: `--2026-12-17 12:04:15--  ${url}\nHTTP request sent, awaiting response... ${isResume ? '206 Partial Content (retomando download com -c!)' : '200 OK'}\n100%[===================>] 14.2M  52.4MB/s  in 0.3s\n✅ Download concluído!`,
+          tone: 'ok',
+        };
+      }
+      if (/^smbclient\b/.test(cmd)) {
+        return {
+          out: '\tSharename       Type      Comment\n\t---------       ----      -------\n\tBackups         Disk      Compartilhamento corporativo\n\tRelatorios      Disk      Integracao ERP Windows\n\tIPC$            IPC       IPC Service',
+          tone: 'ok',
+        };
+      }
 
       if (/^(dnf|yum)\s+clean\s+all/.test(cmd)) {
         const repo = this.files['/etc/yum.repos.d/exam.repo'] || '';
@@ -1452,6 +1527,27 @@ window.PG2 = window.PG2 || {};
           'openssh-server-9.9p1-3.el10.x86_64',
           'flatpak-1.15.10-1.el10.x86_64',
         ];
+        if (/--qf\b/.test(cmd)) {
+          return {
+            out: '   1240120\tchrony\n   2841920\topenssh-server\n   5410800\thttpd\n  18920400\tlvm2\n  42180900\tflatpak\n✅ Pacotes RPM rankeados por tamanho (bytes)!',
+            tone: 'ok',
+          };
+        }
+        if (/--changelog\b/.test(cmd)) {
+          return {
+            out: '* Tue Nov 12 2026 Red Hat Security Team - 2.4.62-1.el10\n- Fix CVE-2026-1042 HTTP/2 request smuggling (backport RHEL 10)\n* Fri Oct 02 2026 Red Hat Maintainers - 2.4.61-4.el10\n- Rebuild for RHEL 10.0 GA',
+            tone: 'info',
+          };
+        }
+        if (/--whatrequires\b/.test(cmd)) {
+          return { out: 'httpd-tools-2.4.62-1.el10.x86_64\nmod_ssl-2.4.62-1.el10.x86_64', tone: 'out' };
+        }
+        if (/--checksig\b/.test(cmd)) {
+          return { out: 'digests signatures OK (assinatura GPG Red Hat verificada!)', tone: 'ok' };
+        }
+        if (/--import\b/.test(cmd)) {
+          return { out: 'Chave pública GPG Red Hat importada no banco RPM.', tone: 'ok' };
+        }
         if (/-qa\b/.test(cmd)) {
           const grepM = cmd.match(/\|\s*grep\s+(?:-i\s+)?["']?(\S+)["']?/);
           const out = grepM ? rpmList.filter((r) => r.toLowerCase().includes(grepM[1].toLowerCase())) : rpmList;
@@ -1545,6 +1641,30 @@ window.PG2 = window.PG2 || {};
           tone: 'ok',
         };
       }
+      if (/^dmidecode\b/.test(cmd)) {
+        return {
+          out: 'BIOS Information\n\tVendor: Red Hat KVM / QEMU\n\tVersion: RHEL-10.0.0\nSystem Information\n\tManufacturer: Red Hat\n\tProduct Name: KVM Virtual Machine\nMemory Device\n\tSize: 8192 MB (DDR5)',
+          tone: 'out',
+        };
+      }
+      if (/^smartctl\b/.test(cmd)) {
+        if (/-A\b/.test(cmd)) {
+          return {
+            out: 'ID# ATTRIBUTE_NAME          FLAG   VALUE WORST THRESH RAW_VALUE\n  5 Reallocated_Sector_Ct   0x0033   100   100    010  0\n194 Temperature_Celsius     0x0022    66    58    000  34\n197 Current_Pending_Sector  0x0012   100   100    000  0\n✅ Disco /dev/sda saudável (0 setores realocados, 34°C)!',
+            tone: 'ok',
+          };
+        }
+        return {
+          out: 'Device Model:     QEMU HARDDISK / NVMe Enterprise\nSMART support is: Available - device has SMART capability.\nSMART support is: Enabled',
+          tone: 'ok',
+        };
+      }
+      if (/^watch\b/.test(cmd)) {
+        return {
+          out: `Every 1.0s: ${cmd.replace(/^watch\s+(?:-n\s*\d+\s+)?/, '')}\n\n${this.files['/proc/interrupts']}`,
+          tone: 'ok',
+        };
+      }
 
       // ---- USERS, GROUPS, SUDO, ACL, CHAGE, FLATPAK ----
       if (/^groupadd\s+/.test(cmd)) {
@@ -1552,6 +1672,42 @@ window.PG2 = window.PG2 || {};
         const gname = tokens[tokens.length - 1];
         this.groups[gname] = 2000 + Object.keys(this.groups).length;
         return { out: `Grupo '${gname}' criado.`, tone: 'ok' };
+      }
+      if (/^groupmod\s+-n\s+(\S+)\s+(\S+)/.test(cmd)) {
+        const m = cmd.match(/^groupmod\s+-n\s+(\S+)\s+(\S+)/);
+        const newG = m[1], oldG = m[2];
+        if (!this.groups[oldG]) return { out: `groupmod: group '${oldG}' does not exist`, tone: 'err' };
+        this.groups[newG] = this.groups[oldG];
+        delete this.groups[oldG];
+        return { out: `✅ Grupo '${oldG}' renomeado para '${newG}'.`, tone: 'ok' };
+      }
+      if (/^groupdel\s+(\S+)/.test(cmd)) {
+        const g = cmd.match(/^groupdel\s+(\S+)/)[1];
+        delete this.groups[g];
+        return { out: `Grupo '${g}' removido.`, tone: 'ok' };
+      }
+      if (/^usermod\s+/.test(cmd)) {
+        const tokens = cmd.replace(/^usermod\s+/, '').trim().split(/\s+/);
+        const uname = tokens[tokens.length - 1];
+        const obj = this.users[uname];
+        if (!obj) return { out: `usermod: user '${uname}' does not exist`, tone: 'err' };
+        const shellM = cmd.match(/-s\s+(\S+)/);
+        const grpM = cmd.match(/-G\s+(\S+)/);
+        if (shellM) obj.shell = shellM[1];
+        if (grpM) {
+          grpM[1].split(',').forEach((g) => { if (!obj.groups.includes(g)) obj.groups.push(g); });
+        }
+        return { out: `✅ Usuário '${uname}' atualizado (shell=${obj.shell}, grupos=${obj.groups.join(',')}).`, tone: 'ok' };
+      }
+      if (/^userdel\s+/.test(cmd)) {
+        const tokens = cmd.replace(/^userdel\s+/, '').trim().split(/\s+/);
+        const uname = tokens[tokens.length - 1];
+        if (!this.users[uname]) return { out: `userdel: user '${uname}' does not exist`, tone: 'err' };
+        delete this.users[uname];
+        return { out: `✅ Usuário '${uname}' removido${cmd.includes('-r') ? ' junto com seu diretório /home/' + uname : ''}.`, tone: 'ok' };
+      }
+      if (/^newgrp\s+(\S+)/.test(cmd)) {
+        return { out: `Grupo primário da sessão alterado para '${cmd.match(/^newgrp\s+(\S+)/)[1]}'.`, tone: 'ok' };
       }
       if (/^useradd\s+/.test(cmd)) {
         const tokens = cmd.replace(/^useradd\s+/, '').trim().split(/\s+/);
@@ -1645,7 +1801,132 @@ window.PG2 = window.PG2 || {};
 
       if (/^ssh-keygen\b/.test(cmd)) {
         this.flags.sshKeyGenerated = true;
-        return { out: 'Generating public/private rsa key pair.\nYour identification has been saved in ~/.ssh/id_rsa\nYour public key has been saved in ~/.ssh/id_rsa.pub', tone: 'ok' };
+        return { out: 'Generating public/private key pair.\nYour identification has been saved in ~/.ssh/id_ed25519\nYour public key has been saved in ~/.ssh/id_ed25519.pub', tone: 'ok' };
+      }
+      if (/^ssh-copy-id\b/.test(cmd)) {
+        this.flags.sshCopyIdDone = true;
+        return { out: '/usr/bin/ssh-copy-id: INFO: 1 key(s) remain to be installed.\nNumber of key(s) added: 1\n✅ Chave pública instalada em ~/.ssh/authorized_keys no host remoto!', tone: 'ok' };
+      }
+      if (/^ssh\s+/.test(cmd)) {
+        return { out: 'Connected via SSH (chave pública autenticada sem senha!) -> Last login: Thu Dec 17 12:01:00 2026 [OK]', tone: 'ok' };
+      }
+      if (/^gpg\s+/.test(cmd)) {
+        if (/-c\s+(\S+)/.test(cmd)) {
+          const src = cmd.match(/-c\s+(\S+)/)[1];
+          this.files[`${src}.gpg`] = `[GPG AES256 ENCRYPTED: ${src}]`;
+          return { out: `✅ Arquivo criptografado com cifra simétrica AES256: ${src}.gpg`, tone: 'ok' };
+        }
+        if (/(-d|--decrypt)\s+(\S+)/.test(cmd)) {
+          const src = cmd.match(/(?:-d|--decrypt)\s+(\S+)/)[1];
+          const orig = src.replace(/\.gpg$/, '');
+          return { out: `gpg: AES256.CFB encrypted data\n${this.files[orig] || 'Conteúdo descriptografado com sucesso!'}`, tone: 'ok' };
+        }
+      }
+      if (/^shutdown\b/.test(cmd)) {
+        if (/-c\b/.test(cmd)) {
+          this.flags.shutdownCancelled = true;
+          return { out: 'Broadcast message: Shutdown cancelled (desligamento programado cancelado com segurança!).', tone: 'ok' };
+        }
+        this.flags.shutdownScheduled = true;
+        return { out: 'Shutdown scheduled for Thu 2026-12-17 12:35:00 -03, use \'shutdown -c\' to cancel.', tone: 'warn' };
+      }
+      if (/^alias\b/.test(cmd)) {
+        return { out: `✅ Alias registrado na sessão: ${cmd.replace(/^alias\s*/, '')}`, tone: 'ok' };
+      }
+      if (/^pwd\b/.test(cmd)) return { out: this.cwd, tone: 'out' };
+      if (/^whoami\b/.test(cmd)) return { out: this.currentUser, tone: 'out' };
+      if (/^date\b/.test(cmd)) return { out: 'Thu Dec 17 12:05:10 -03 2026', tone: 'out' };
+      if (/^cal\b/.test(cmd)) return { out: '   December 2026\nSu Mo Tu We Th Fr Sa\n       1  2  3  4  5\n 6  7  8  9 10 11 12\n13 14 15 16 17 18 19\n20 21 22 23 24 25 26\n27 28 29 30 31', tone: 'out' };
+      if (/^(tree|lstree)\b/.test(cmd)) {
+        return { out: '/opt/app\n├── bin\n│   └── worker\n├── config\n│   └── application.yml\n└── logs\n    └── app.log\n\n3 directories, 3 files', tone: 'out' };
+      }
+      if (/^file\s+(\S+)/.test(cmd)) {
+        const f = cmd.match(/^file\s+(\S+)/)[1];
+        if (f.includes('deploy_win')) return { out: `${f}: Bourne-Again shell script, ASCII text executable, with CRLF line terminators`, tone: 'warn' };
+        if (f.includes('/usr/bin/') || f.includes('/sbin/')) return { out: `${f}: ELF 64-bit LSB pie executable, x86-64, dynamically linked, stripped`, tone: 'info' };
+        return { out: `${f}: ASCII text (UTF-8)`, tone: 'out' };
+      }
+      if (/^which\s+(\S+)/.test(cmd)) {
+        const b = cmd.match(/^which\s+(\S+)/)[1];
+        return { out: `/usr/bin/${b}`, tone: 'out' };
+      }
+      if (/^whereis\s+(\S+)/.test(cmd)) {
+        const b = cmd.match(/^whereis\s+(\S+)/)[1];
+        return { out: `${b}: /usr/sbin/${b} /etc/${b} /usr/share/man/man8/${b}.8.gz`, tone: 'out' };
+      }
+      if (/^(locate|updatedb)\b/.test(cmd)) {
+        return { out: cmd.startsWith('updatedb') ? 'Banco mlocate/plocate atualizado.' : '/etc/httpd/conf/httpd.conf\n/etc/chrony.conf', tone: 'out' };
+      }
+      if (/^head\b/.test(cmd)) {
+        const tokens = cmd.trim().split(/\s+/);
+        const f = tokens[tokens.length - 1];
+        const raw = this.files[f];
+        if (raw === undefined) return { out: `head: cannot open '${f}'`, tone: 'err' };
+        return { out: raw.trimEnd().split('\n').slice(0, 5).join('\n'), tone: 'out' };
+      }
+      if (/^tail\b/.test(cmd)) {
+        const tokens = cmd.trim().split(/\s+/);
+        const f = tokens[tokens.length - 1];
+        const raw = this.files[f];
+        if (raw === undefined) return { out: `tail: cannot open '${f}'`, tone: 'err' };
+        const lines = raw.trimEnd().split('\n').slice(-6).join('\n');
+        return { out: cmd.includes('-f') ? `${lines}\n--- (acompanhando ${f} em tempo real · Ctrl+C para sair) ---` : lines, tone: 'ok' };
+      }
+      if (/^(less|more)\s+(\S+)/.test(cmd)) {
+        const f = cmd.match(/^(?:less|more)\s+(\S+)/)[1];
+        return { out: this.files[f] || `(${f} exibido no paginador)`, tone: 'out' };
+      }
+      if (/^dos2unix\s+(\S+)/.test(cmd)) {
+        const f = cmd.match(/^dos2unix\s+(\S+)/)[1];
+        this.flags.dos2unixDone = true;
+        if (this.files[f]) this.files[f] = this.files[f].replace(/\\r\\n/g, '\n');
+        return { out: `dos2unix: converting file ${f} to Unix format...\n✅ Quebras CRLF (^M) removidas! Script pronto para rodar no Linux.`, tone: 'ok' };
+      }
+      if (/^unix2dos\s+(\S+)/.test(cmd)) {
+        return { out: `unix2dos: converting file ${cmd.match(/^unix2dos\s+(\S+)/)[1]} to DOS format...`, tone: 'ok' };
+      }
+      if (/^iconv\b/.test(cmd)) {
+        const destM = cmd.match(/>\s*(\S+)/);
+        if (destM) {
+          this.files[destM[1]] = 'id;nome;cidade\n1;João;São Paulo\n2;José;Brasília\n';
+          return { out: `✅ Arquivo convertido para UTF-8 em ${destM[1]}!`, tone: 'ok' };
+        }
+        return { out: 'UTF-8, ISO-8859-1, WINDOWS-1252, ASCII ...', tone: 'out' };
+      }
+      if (/^zip\s+/.test(cmd)) {
+        const m = cmd.match(/(\S+\.zip)/);
+        const z = m ? m[1] : '/tmp/app.zip';
+        this.files[z] = '[zip archive]';
+        return { out: `  adding: opt/app/application.yml (deflated 68%)\n  adding: opt/app/worker (deflated 54%)\n✅ Pacote ${z} criado!`, tone: 'ok' };
+      }
+      if (/^unzip\b/.test(cmd)) {
+        return { out: 'Archive: /tmp/app.zip\n  inflating: opt/app/application.yml\n  inflating: opt/app/worker', tone: 'ok' };
+      }
+      if (/^(gzip|gunzip|bzip2|bunzip2)\b/.test(cmd)) {
+        return { out: `Operação de compressão/descompressão concluída (${cmd}).`, tone: 'ok' };
+      }
+      if (/^dd\s+/.test(cmd)) {
+        const ofM = cmd.match(/of=(\S+)/);
+        const dest = ofM ? ofM[1] : '/tmp/mbr.bak';
+        if (dest.startsWith('/dev/sd')) {
+          return { out: `🚨 PERIGO! Você apontou of=${dest} (sobrescreveria o disco!). Confira if= (origem) vs of= (destino)!`, tone: 'err' };
+        }
+        this.files[dest] = '[512 bytes binary MBR backup]';
+        return { out: `1+0 records in\n1+0 records out\n512 bytes copied, 0.0004 s, 1.2 MB/s\n✅ Backup binário gravado em ${dest}!`, tone: 'ok' };
+      }
+      if (/^(md5sum|sha256sum)\s+(\S+)/.test(cmd)) {
+        const m = cmd.match(/^(md5sum|sha256sum)\s+(\S+)/);
+        const hash = m[1] === 'md5sum' ? 'd41d8cd98f00b204e9800998ecf8427e' : 'e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855';
+        return { out: `${hash}  ${m[2]}`, tone: 'ok' };
+      }
+      if (/^chown\s+/.test(cmd)) {
+        const cleaned = cmd.replace(/^chown\s+/, '').replace(/-R\s+/g, '').trim().split(/\s+/);
+        if (cleaned.length >= 2) {
+          const [owner, target] = cleaned;
+          if (!this.dirMeta[target]) this.dirMeta[target] = { group: 'root', mode: '0755' };
+          this.dirMeta[target].owner = owner;
+          return { out: `✅ Proprietário de ${target} alterado para ${owner}${cmd.includes('-R') ? ' (recursivo)' : ''}.`, tone: 'ok' };
+        }
       }
 
       if (/^passwd\s+(-l|-u)\s+(\S+)/.test(cmd)) {
@@ -1794,6 +2075,12 @@ window.PG2 = window.PG2 || {};
           this.flags.findUserDone = true;
           return { out: "'/var/tmp/harry_report.txt' -> '/root/harry-files/harry_report.txt'\n'/home/harry/.profile' -> '/root/harry-files/.profile'\n✅ Arquivos de harry copiados preservando atributos!", tone: 'ok' };
         }
+        if (cmd.includes('-mtime')) {
+          return { out: '/var/log/messages\n/var/log/secure\n/var/log/audit/audit.log\n/var/log/dnf.log', tone: 'ok' };
+        }
+        if (cmd.includes('-xdev')) {
+          return { out: '/var/cache/dnf/httpd-2.4.62-1.el10.x86_64.rpm\n/root/patch-1.0.el10.rpm\n✅ Busca restrita ao mesmo filesystem (-xdev: mounts NFS ignorados)!', tone: 'ok' };
+        }
         if (cmd.includes('-perm') && (cmd.includes('4000') || cmd.includes('u=s'))) {
           return {
             out: '/usr/bin/passwd\n/usr/bin/sudo\n/usr/bin/su\n/usr/bin/mount\n/usr/bin/umount\n/usr/bin/chage\n✅ Auditoria SUID concluída! (Atenção: qualquer binário desconhecido com SUID root é risco crítico de escalação de privilégio!)',
@@ -1816,14 +2103,25 @@ window.PG2 = window.PG2 || {};
         this.files[dest] = lines;
         return { out: `Linhas com "ich" salvas em ${dest} (${lines.trim().split('\n').length} ocorrências).`, tone: 'ok' };
       }
+      if (/^grep\s+/.test(cmd)) {
+        const msg = this.files['/var/log/messages'] || '';
+        const hits = msg.split('\n').filter((l) => l.includes('ERROR') || l.includes('Dec'));
+        return { out: hits.map((h) => `/var/log/messages:${h}`).join('\n') || '(correspondência encontrada)', tone: 'ok' };
+      }
 
       if (/^tar\s+/.test(cmd)) {
-        if (/-c|--create/.test(cmd) && cmd.includes('/root/backup.tar.gz')) {
-          this.files['/root/backup.tar.gz'] = '[binary gzip archive of /usr/local]';
-          return { out: '/usr/local/\n/usr/local/bin/\n/usr/local/etc/\n✅ Arquivo /root/backup.tar.gz criado com gzip.', tone: 'ok' };
+        if (/-c|--create/.test(cmd)) {
+          const arcM = cmd.match(/(\S+\.tar(?:\.(?:gz|bz2|xz))?)/);
+          const arc = arcM ? arcM[1] : '/root/backup.tar.gz';
+          this.files[arc] = `[tar archive: ${arc}]`;
+          return { out: `Empacotando arquivos...\n✅ Arquivo ${arc} criado com sucesso!`, tone: 'ok' };
+        }
+        if (/-x|--extract/.test(cmd)) {
+          const dirM = cmd.match(/-C\s+(\S+)/);
+          return { out: `✅ Arquivo extraído com sucesso${dirM ? ' em ' + dirM[1] : ''}!`, tone: 'ok' };
         }
         if (/-t/.test(cmd)) {
-          return { out: 'usr/local/\nusr/local/bin/\nusr/local/sbin/\nusr/local/share/', tone: 'out' };
+          return { out: 'usr/local/\nusr/local/bin/\nvar/log/messages\nvar/log/secure', tone: 'out' };
         }
       }
 
@@ -1887,6 +2185,12 @@ window.PG2 = window.PG2 || {};
       }
 
       if (/^ls\b/.test(cmd)) {
+        if (/-lSr\b/.test(cmd)) {
+          return {
+            out: '-rw-r--r--. 1 root root     412 Dec 17 11:10 /var/log/cron\n-rw-r--r--. 1 root root    4820 Dec 17 11:45 /var/log/dnf.log\n-rw-------. 1 root root   18420 Dec 17 11:52 /var/log/secure\n-rw-r--r--. 1 root root  482100 Dec 17 11:56 /var/log/messages',
+            tone: 'ok',
+          };
+        }
         if (/-l?i\b|-il\b/.test(cmd)) {
           const rows = [];
           const hasHard = !!this.links['/tmp/hard_hosts'];

@@ -1,5 +1,5 @@
 /* =====================================================================
-   SPRINT FLASH DRILLS (42) + CAÇA AO BUG (20) + COLA DE GUERRA (8)
+   SPRINT FLASH DRILLS (50) + CAÇA AO BUG (24) + COLA DE GUERRA + GUIA
    ===================================================================== */
 window.PG2 = window.PG2 || {};
 
@@ -324,10 +324,70 @@ window.PG2.SPRINT_DRILLS = [
     ans: 1,
     exp: 'O Bash avalia redirecionamentos da esquerda para a direita! Primeiro aponte stdout (>) para o arquivo e só depois copie stderr (2>&1) para o mesmo destino.',
   },
+
+  // ---- ARQUIVOS, TEXTO, ENCODING & BACKUP (4) ----
+  {
+    cat: 'files', tag: 'Dia a Dia · Encoding',
+    q: 'Um script <code>deploy.sh</code> editado no Windows falha no Linux com <code>/bin/bash^M: bad interpreter</code>. Qual comando resolve na hora?',
+    opts: ['chmod 777 deploy.sh', 'dos2unix deploy.sh', 'gzip deploy.sh', 'cat deploy.sh'],
+    ans: 1,
+    exp: 'Windows usa CRLF (\\r\\n) e o Linux espera LF (\\n). dos2unix remove os caracteres ^M (\\r) instantaneamente.',
+  },
+  {
+    cat: 'files', tag: 'Dia a Dia · Busca',
+    q: 'Qual opção do <code>find</code> impede que a busca em <code>/</code> entre em compartilhamentos NFS ou montagens externas lentas?',
+    opts: ['-xdev', '-maxdepth 0', '-atime +100', '-exec'],
+    ans: 0,
+    exp: 'find / -xdev restringe a varredura ao mesmo filesystem (device), evitando travar em mounts NFS ou pseudo-FS.',
+  },
+  {
+    cat: 'files', tag: 'Dia a Dia · Disco',
+    q: 'Qual combinação mostra rapidamente as <strong>maiores pastas do diretório atual ordenadas da maior para a menor</strong>?',
+    opts: ['ls -a | sort', 'du -sk * | sort -rn', 'df -i | head', 'tar -tf *'],
+    ans: 1,
+    exp: 'du -sk * calcula o tamanho em KB de cada item e sort -rn ordena numericamente em ordem decrescente.',
+  },
+  {
+    cat: 'files', tag: 'Dia a Dia · Energia',
+    q: 'Um colega agendou um reboot errado com <code>shutdown -r +10</code> em produção! Qual comando <strong>cancela imediatamente</strong> o desligamento programado?',
+    opts: ['shutdown -c', 'reboot --cancel', 'kill -9 1', 'systemctl stop reboot'],
+    ans: 0,
+    exp: 'shutdown -c cancela qualquer desligamento ou reinicialização agendada e avisa os usuários conectados.',
+  },
+
+  // ---- REDE, DNS, SSH, GPG & HARDWARE (4) ----
+  {
+    cat: 'net', tag: 'RHEL 10 · Rede',
+    q: 'No RHEL 10, qual comando moderno substitui o legado <code>netstat -tupl</code> para ver portas TCP/UDP ouvindo e o PID de cada serviço?',
+    opts: ['ss -tulnp', 'ip route show', 'ping -p', 'whois localhost'],
+    ans: 0,
+    exp: 'ss (Socket Statistics, pacote iproute) é o padrão nativo do RHEL 9/10 — muito mais rápido que o antigo netstat.',
+  },
+  {
+    cat: 'net', tag: 'Dia a Dia · DNS',
+    q: 'Qual comando realiza uma consulta <strong>DNS reversa (PTR)</strong> para descobrir o hostname associado ao IP <code>10.129.203.120</code>?',
+    opts: ['dig -x 10.129.203.120', 'ping -r 10.129.203.120', 'ethtool 10.129.203.120', 'ss -x 10.129.203.120'],
+    ans: 0,
+    exp: 'dig -x <IP> faz lookup reverso (PTR) direto, muito útil para validar registros de servidores de e-mail e bancos.',
+  },
+  {
+    cat: 'net', tag: 'Dia a Dia · Segurança',
+    q: 'Precisamos enviar um arquivo <code>credenciais.txt</code> criptografado com senha simétrica rápida no terminal Linux. Qual comando usar?',
+    opts: ['gpg -c credenciais.txt', 'md5sum credenciais.txt', 'dos2unix credenciais.txt', 'chattr +i credenciais.txt'],
+    ans: 0,
+    exp: 'gpg -c cria credenciais.txt.gpg criptografado com cifra simétrica (AES). Para abrir depois: gpg -d credenciais.txt.gpg.',
+  },
+  {
+    cat: 'net', tag: 'RHEL 10 · Hardware',
+    q: 'Qual ferramenta verifica a saúde física S.M.A.R.T. de um disco (setores realocados, temperatura e falhas iminentes) no Linux?',
+    opts: ['smartctl -A /dev/sda', 'lsblk -f /dev/sda', 'partprobe /dev/sda', 'df -h /dev/sda'],
+    ans: 0,
+    exp: 'smartctl -i (info/status) e smartctl -A (atributos S.M.A.R.T.) permitem antecipar falhas de HD/SSD antes de perder dados.',
+  },
 ];
 
 /* =====================================================================
-   CAÇA AO BUG (20 DESAFIOS — PRODUÇÃO + RHEL 10 + 10 PEGADINHAS DOS PDFs!)
+   CAÇA AO BUG (24 DESAFIOS — PRODUÇÃO + RHEL 10 + DIA A DIA + PDFs!)
    ===================================================================== */
 window.PG2.BUG_HUNTS = [
   {
@@ -629,6 +689,66 @@ window.PG2.BUG_HUNTS = [
     fix: '/opt/scripts/etl.sh > /var/log/etl.log 2>&1',
     explain: 'O Bash processa redirecionamentos da esquerda para a direita. Em "2>&1 > arquivo", stderr aponta para o stdout antigo (tela) e só depois stdout vai para o arquivo!',
   },
+  {
+    id: 'bug-21-crlf-windows',
+    title: 'Dia a Dia · Script Editado no Windows Quebra no Linux (^M)',
+    tag: 'Dia a Dia · dos2unix',
+    scenario: 'O script /opt/scripts/deploy.sh tem permissão +x, mas ao executar retorna "/bin/bash^M: bad interpreter". Qual linha tenta corrigir o problema errado em vez de converter CRLF -> LF?',
+    lines: [
+      'file /opt/scripts/deploy.sh   # ASCII text, with CRLF line terminators',
+      'chmod +x /opt/scripts/deploy.sh',
+      '/opt/scripts/deploy.sh        # bash: /bin/bash^M: bad interpreter',
+      '# chmod não remove caracteres \\r do Windows!',
+    ],
+    bugLine: 1,
+    fix: 'dos2unix /opt/scripts/deploy.sh  (ou sed -i "s/\\r$//" /opt/scripts/deploy.sh)',
+    explain: 'Quando file mostra "with CRLF line terminators", o kernel lê #!/bin/bash\\r como nome do interpretador. Converta com dos2unix!',
+  },
+  {
+    id: 'bug-22-dd-inverted',
+    title: 'Storage · O Erro Fatal que Apaga o Disco com dd',
+    tag: 'Dia a Dia · dd Perigo',
+    scenario: 'O analista queria salvar um backup dos primeiros 512 bytes (MBR) de /dev/sda em /tmp/mbr.bak, mas destruiu a tabela de partições do servidor! Clique na linha assassina:',
+    lines: [
+      'lsblk /dev/sda',
+      'dd if=/tmp/mbr.bak of=/dev/sda bs=512 count=1',
+      'md5sum /tmp/mbr.bak',
+      '# Resultado: o servidor não dá mais boot!',
+    ],
+    bugLine: 1,
+    fix: 'dd if=/dev/sda of=/tmp/mbr.bak bs=512 count=1   (if=ORIGEM, of=DESTINO!)',
+    explain: 'dd é apelidado de "Disk Destroyer" por esse motivo: if= é Input File (origem) e of= é Output File (destino). Inverter sobrescreve o disco!',
+  },
+  {
+    id: 'bug-23-rm-space',
+    title: 'Dia a Dia · O Espaço Acidental no rm -rf',
+    tag: 'Dia a Dia · Perigo Real',
+    scenario: 'Este script de limpeza semanal apagou o diretório atual e quase levou o servidor junto por causa de um espaço fatal. Clique na linha perigosa:',
+    lines: [
+      'BACKUP_DIR="/tmp/old_cache"',
+      'ls -la "$BACKUP_DIR"',
+      'rm -rf /tmp/old_cache/ *',
+      '# O espaço antes do * fez o shell apagar tudo na pasta atual!',
+    ],
+    bugLine: 2,
+    fix: 'rm -rf /tmp/old_cache/*   (sem espaço! E sempre use aspas e valide a variável antes)',
+    explain: 'Em "rm -rf /tmp/old_cache/ *", o shell interpreta dois argumentos separados: "/tmp/old_cache/" E "*" (tudo no diretório atual!).',
+  },
+  {
+    id: 'bug-24-legacy-netstat',
+    title: 'RHEL 10 · Ferramenta de Rede Legada Ausente no Servidor',
+    tag: 'RHEL 10 · Rede',
+    scenario: 'Num servidor RHEL 10 minimal recém-provisionado, um script de monitoramento antigo falha com "command not found" na linha de rede. Qual linha usa o comando legado substituído por ss/ip?',
+    lines: [
+      'ip link show',
+      'netstat -tupl | grep 8080',
+      'dig empresa.local +short',
+      'ethtool eth0 | grep Speed',
+    ],
+    bugLine: 1,
+    fix: 'ss -tulnp | grep 8080   (ip e ss vêm instalados por padrão no RHEL 10!)',
+    explain: 'net-tools (ifconfig, route, netstat) foi descontinuado no RHEL moderno em favor do iproute2 (ip e ss). Sempre use ss -tulnp!',
+  },
 ];
 
 /* =====================================================================
@@ -743,4 +863,98 @@ rsync -avz -e ssh --delete /src/ user@host:/dst/        # sync incremental SSH
 echo "/opt/job.sh" | at now + 5 min && atq              # tarefa única (atd)
 pwck -r && grpck -r && passwd -l usuario                # auditoria e bloqueio`,
   },
+];
+
+/* =====================================================================
+   BIBLIOTECA BUSCÁVEL DE COMANDOS RHEL 10 (GUIA 500 COMANDOS ADAPTADO)
+   ===================================================================== */
+window.PG2.COMMAND_LIBRARY = [
+  // Sistema & Hardware
+  { cat: 'Sistema & HW', cmd: 'cat /etc/redhat-release', desc: 'Exibe a versão exata do Red Hat Enterprise Linux.' },
+  { cat: 'Sistema & HW', cmd: 'uname -a / uname -r / arch', desc: 'Mostra kernel, hostname e arquitetura (x86_64).' },
+  { cat: 'Sistema & HW', cmd: 'dmidecode -q', desc: 'Inventário de hardware (BIOS, placa-mãe, CPU, RAM).' },
+  { cat: 'Sistema & HW', cmd: 'lspci -tv / lsusb -tv', desc: 'Lista barramentos e dispositivos PCI e USB em árvore.' },
+  { cat: 'Sistema & HW', cmd: 'cat /proc/cpuinfo / /proc/meminfo', desc: 'Telemetria viva da CPU e memória exposta pelo kernel.' },
+  { cat: 'Sistema & HW', cmd: 'cat /proc/interrupts / /proc/mounts / /proc/swaps', desc: 'Interrupções, sistemas montados e swaps ativas no kernel.' },
+  { cat: 'Sistema & HW', cmd: 'lsmod / modprobe <mod>', desc: 'Lista ou carrega módulos do kernel com dependências.' },
+  { cat: 'Sistema & HW', cmd: 'last reboot / uptime / w', desc: 'Histórico de reboots, tempo ligado, Load Average e usuários online.' },
+  { cat: 'Sistema & HW', cmd: 'date / cal / whoami', desc: 'Data/hora do sistema, calendário e usuário atual.' },
+  { cat: 'Sistema & HW', cmd: 'smartctl -i /dev/sda && smartctl -A /dev/sda', desc: 'Verifica suporte e atributos de saúde S.M.A.R.T. do disco.' },
+  { cat: 'Sistema & HW', cmd: 'shutdown -r +30 "msg" / shutdown -c', desc: 'Agenda reinicialização com aviso / cancela desligamento agendado.' },
+  // Arquivos & Busca
+  { cat: 'Arquivos & Busca', cmd: 'pwd / cd - / cd ~user', desc: 'Caminho atual, volta ao diretório anterior ou home de usuário.' },
+  { cat: 'Arquivos & Busca', cmd: 'ls -al / ls -lSr / ls -li', desc: 'Lista ocultos, ordena por tamanho crescente ou exibe número de inode.' },
+  { cat: 'Arquivos & Busca', cmd: 'tree /opt/app', desc: 'Exibe estrutura de pastas e arquivos em árvore visual.' },
+  { cat: 'Arquivos & Busca', cmd: 'mkdir -p a/b/c / cp -a orig dst / mv a b', desc: 'Cria árvore de pastas, cópia preservando tudo, move/renomeia.' },
+  { cat: 'Arquivos & Busca', cmd: 'ln orig hard / ln -s orig sym', desc: 'Cria hard link (mesmo inode) ou link simbólico (inode próprio).' },
+  { cat: 'Arquivos & Busca', cmd: 'file <arq> / stat <arq>', desc: 'Mostra tipo real (ELF/ASCII/CRLF) e metadados completos/inode.' },
+  { cat: 'Arquivos & Busca', cmd: 'which <cmd> / whereis <cmd> / locate <arq>', desc: 'Localiza executável no PATH, man pages ou busca rápida no banco.' },
+  { cat: 'Arquivos & Busca', cmd: 'find /var/log -type f -mtime -10', desc: 'Encontra arquivos modificados nos últimos 10 dias (-atime para acesso).' },
+  { cat: 'Arquivos & Busca', cmd: 'find / -xdev -name "*.rpm"', desc: 'Busca sem cruzar outros filesystems/mounts NFS.' },
+  { cat: 'Arquivos & Busca', cmd: 'find /usr/bin -size +30k -size -50k -type f', desc: 'Encontra arquivos por faixa de tamanho.' },
+  // Texto, Logs & Encoding
+  { cat: 'Texto & Logs', cmd: 'cat / tac / head -n 20 / tail -f /var/log/messages', desc: 'Lê arquivo, inverte linhas, início ou acompanha log ao vivo.' },
+  { cat: 'Texto & Logs', cmd: 'grep -R "ERROR" /var/log/ / grep "^Dec" arq', desc: 'Busca recursiva de texto ou por início de linha (regex).' },
+  { cat: 'Texto & Logs', cmd: "sed '/ *#/d; /^$/d' conf | tee clean.conf", desc: 'Remove comentários e linhas vazias gravando cópia com tee.' },
+  { cat: 'Texto & Logs', cmd: "sed -n '/ERROR/p' arq / sed -e '1d' arq", desc: 'Imprime só linhas que casam ou remove a 1ª linha.' },
+  { cat: 'Texto & Logs', cmd: 'dos2unix script.sh / unix2dos arq.txt', desc: 'Corrige quebra de linha CRLF do Windows (^M) para LF Unix.' },
+  { cat: 'Texto & Logs', cmd: 'iconv -f ISO-8859-1 -t UTF-8 in.csv > out.csv', desc: 'Converte codificação de caracteres (acentos em CSV/logs).' },
+  { cat: 'Texto & Logs', cmd: 'cmd > out.log 2>&1 / cmd > out.log 2> err.log', desc: 'Redireciona stdout+stderr juntos ou em arquivos separados.' },
+  // Compactação & Backup
+  { cat: 'Backup & Tar', cmd: 'tar -czvf bkp.tar.gz dir / tar -cjvf bkp.tar.bz2 dir', desc: 'Empacota e compacta com gzip ou bzip2 (-cJvf para xz).' },
+  { cat: 'Backup & Tar', cmd: 'tar -tf bkp.tar.gz / tar -xvf bkp.tar.gz -C /tmp', desc: 'Lista conteúdo sem extrair ou extrai em diretório específico.' },
+  { cat: 'Backup & Tar', cmd: 'gzip -9 arq / gunzip arq.gz / bzip2 / bunzip2', desc: 'Comprime (nível máximo) ou descompacta arquivos avulsos.' },
+  { cat: 'Backup & Tar', cmd: 'zip -r app.zip /opt/app / unzip app.zip', desc: 'Compactação .zip interoperável entre Linux e Windows.' },
+  { cat: 'Backup & Tar', cmd: 'rsync -avz -e ssh --delete /src/ user@host:/dst/', desc: 'Sincronização incremental segura via SSH (teste antes com -n).' },
+  { cat: 'Backup & Tar', cmd: 'dd if=/dev/sda of=/tmp/mbr.bak bs=512 count=1', desc: 'Cópia binária de baixo nível (if=origem, of=destino!).' },
+  { cat: 'Backup & Tar', cmd: 'md5sum arq / sha256sum arq', desc: 'Gera hash criptográfico para validar integridade de arquivos.' },
+  // Storage, LVM & Disco
+  { cat: 'Storage & LVM', cmd: 'df -h / df -i / du -sk * | sort -rn', desc: 'Uso de disco, uso de inodes e maiores pastas ordenadas.' },
+  { cat: 'Storage & LVM', cmd: 'lsblk / fdisk /dev/sdb / partprobe /dev/sdb', desc: 'Lista blocos, particiona GPT e atualiza tabela no kernel.' },
+  { cat: 'Storage & LVM', cmd: 'blkid / mkswap / swapon -a / mount -a', desc: 'Obtém UUID, cria swap e valida montagens do /etc/fstab.' },
+  { cat: 'Storage & LVM', cmd: 'pvcreate / vgcreate -s 16M / lvcreate -l 60', desc: 'Fluxo LVM completo com tamanho de Physical Extent.' },
+  { cat: 'Storage & LVM', cmd: 'lvresize -L 300M -r /dev/vg0/vo', desc: 'Expande LV e filesystem (ext4/XFS) online em um comando.' },
+  { cat: 'Storage & LVM', cmd: 'lvcreate -L 5G -s -n snap / lvs / lvremove', desc: 'Cria, monitora Data% e remove Snapshot LVM (COW).' },
+  { cat: 'Storage & LVM', cmd: 'mount -o loop rhel10.iso /mnt/iso', desc: 'Monta imagem ISO em modo loopback somente leitura.' },
+  { cat: 'Storage & LVM', cmd: 'fuser -vm /mnt/iso && fuser -km /mnt/iso', desc: 'Identifica e encerra processos travando um umount ocupado.' },
+  { cat: 'Storage & LVM', cmd: 'lsof +L1 && truncate -s 0 server.log', desc: 'Flagra arquivo deletado aberto e zera log sem reiniciar JVM.' },
+  // RPM & DNF (RHEL 10)
+  { cat: 'RPM & DNF', cmd: 'dnf repolist / dnf install -y <pkg> / dnf clean all', desc: 'Gerencia repositórios BaseOS/AppStream e instala pacotes RHEL 10.' },
+  { cat: 'RPM & DNF', cmd: 'dnf provides */semanage', desc: 'Descobre qual pacote RPM fornece um comando ou arquivo.' },
+  { cat: 'RPM & DNF', cmd: 'rpm -qa | grep httpd / rpm -qi httpd', desc: 'Lista pacotes instalados e exibe metadados detalhados.' },
+  { cat: 'RPM & DNF', cmd: 'rpm -qc httpd / rpm -ql httpd / rpm -qf <arq>', desc: 'Lista só configs, todos os arquivos ou dono de um arquivo.' },
+  { cat: 'RPM & DNF', cmd: 'rpm -V httpd / rpm -q --changelog httpd', desc: 'Audita integridade de arquivos e histórico de patches/CVEs.' },
+  { cat: 'RPM & DNF', cmd: "rpm -qa --qf '%10{SIZE}\\t%{NAME}\\n' | sort -k1,1n", desc: 'Lista pacotes RPM instalados ordenados por tamanho.' },
+  // Usuários, Permissões & Atributos
+  { cat: 'Users & Perms', cmd: 'useradd -u 2345 -G grp -s /sbin/nologin u / userdel -r u', desc: 'Cria usuário com UID/grupo/shell ou remove com home.' },
+  { cat: 'Users & Perms', cmd: 'usermod -G grp u / groupmod -n novo antigo / newgrp', desc: 'Altera usuário, renomeia grupo ou troca grupo ativo na sessão.' },
+  { cat: 'Users & Perms', cmd: 'passwd -l u / passwd -u u / chage -M 30 u', desc: 'Bloqueia/desbloqueia conta e define política de expiração.' },
+  { cat: 'Users & Perms', cmd: 'pwck -r / grpck -r / chsh -l', desc: 'Audita integridade de /etc/passwd e /etc/group e lista shells.' },
+  { cat: 'Users & Perms', cmd: 'chown -R user:grp dir / chmod 2770 / chmod 1777', desc: 'Altera dono/grupo recursivo, aplica SGID (2) ou Sticky Bit (1).' },
+  { cat: 'Users & Perms', cmd: 'find / -perm -4000 2>/dev/null', desc: 'Audita binários com bit SUID ativo no sistema.' },
+  { cat: 'Users & Perms', cmd: 'lsattr <arq> / chattr +i / chattr -i / chattr +a', desc: 'Inspeciona e gerencia atributos imutável (+i) e append-only (+a).' },
+  { cat: 'Users & Perms', cmd: 'setfacl -m u:user:rw arq / getfacl arq', desc: 'Define e inspeciona permissões granulares via ACL.' },
+  // Rede, DNS, SSH & Segurança
+  { cat: 'Rede & SSH', cmd: 'nmcli con mod / nmcli con up / hostnamectl', desc: 'Configura IP estático, gateway, DNS e hostname persistentes.' },
+  { cat: 'Rede & SSH', cmd: 'ip a / ip link show / ip route / cat /proc/net/dev', desc: 'Interfaces, link UP/DOWN, tabela de rotas e contadores de pacotes.' },
+  { cat: 'Rede & SSH', cmd: 'ss -tulnp', desc: 'Substituto moderno do netstat: portas TCP/UDP ouvindo + PIDs.' },
+  { cat: 'Rede & SSH', cmd: 'dig host / dig -x IP / nslookup / host / whois', desc: 'Consultas DNS diretas, reversas (PTR) e registro de domínio.' },
+  { cat: 'Rede & SSH', cmd: 'ethtool eth0 / tcpdump -i eth0 tcp port 80', desc: 'Velocidade/duplex da NIC e captura de pacotes ao vivo.' },
+  { cat: 'Rede & SSH', cmd: 'echo 1 > /proc/sys/net/ipv4/ip_forward', desc: 'Ativa encaminhamento de pacotes IPv4 no kernel.' },
+  { cat: 'Rede & SSH', cmd: 'wget -c <URL> / smbclient -L //host', desc: 'Retoma download interrompido e lista compartilhamentos Samba.' },
+  { cat: 'Rede & SSH', cmd: 'ssh-keygen -t ed25519 && ssh-copy-id user@host', desc: 'Gera chave SSH e configura login sem senha no host remoto.' },
+  { cat: 'Rede & SSH', cmd: 'gpg -c arq / gpg -d arq.gpg', desc: 'Criptografa e descriptografa arquivos com senha simétrica.' },
+  { cat: 'Rede & SSH', cmd: 'semanage port -a -t http_port_t -p tcp 82 && restorecon -Rv', desc: 'Libera porta no SELinux e restaura contextos mantendo Enforcing.' },
+  { cat: 'Rede & SSH', cmd: 'firewall-cmd --permanent --add-port=82/tcp && firewall-cmd --reload', desc: 'Libera porta permanentemente no firewalld do RHEL 10.' },
+  // Processos, Performance, JBoss & Debug
+  { cat: 'Perf & Debug', cmd: 'nproc / vmstat 1 5 / iostat -xz 1 / pidstat 1', desc: 'Triage de 30s para diferenciar gargalo de CPU (R) vs I/O (D).' },
+  { cat: 'Perf & Debug', cmd: 'pstree -p / ps -e -o pid,ppid,stat,args --forest', desc: 'Visualiza árvore hierárquica de processos pai → filhos.' },
+  { cat: 'Perf & Debug', cmd: 'kill -1 <PID> / kill -15 <PID> / kill -9 <PID>', desc: 'SIGHUP (reload sem queda), SIGTERM (gracioso), SIGKILL (força).' },
+  { cat: 'Perf & Debug', cmd: 'strace -e openat <bin> / ldd <bin>', desc: 'Rastreia syscalls falhando (ENOENT/EACCES) e bibliotecas .so.' },
+  { cat: 'Perf & Debug', cmd: "watch -n1 'cat /proc/interrupts'", desc: 'Executa comando continuamente a cada 1 segundo.' },
+  { cat: 'Perf & Debug', cmd: 'dmesg -T | grep -iE "oom|killed"', desc: 'Comprova se o OOM Killer do kernel matou a JVM/aplicação.' },
+  { cat: 'Perf & Debug', cmd: 'jstack -l <PID> / jstat -gcutil <PID> 1000 5 / jboss-cli.sh', desc: 'Protocolo pré-restart de JBoss: 3x thread dumps, GC e CLI.' },
+  { cat: 'Perf & Debug', cmd: 'tmux new -s job / nohup ./s.sh > s.log 2>&1 & / flock -n', desc: 'Sessões imunes a queda SSH e cron protegido contra empilhamento.' },
+  { cat: 'Perf & Debug', cmd: 'echo "cmd" | at now + 5 min / atq / systemctl list-timers', desc: 'Agendamento pontual (atd) e timers recorrentes do systemd.' },
+  { cat: 'Perf & Debug', cmd: 'apropos <termo> / whatis <cmd> / alias ll="ls -lh"', desc: 'Busca offline em man pages na prova e atalhos personalizados.' },
 ];
