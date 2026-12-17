@@ -1,0 +1,416 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Penguin Gym Linux 2 (Avançado · RHEL 10) — Produção &amp; RHCSA V10</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐧</text></svg>" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/style.css" />
+</head>
+<body>
+  <!-- Confetti & Floating XP Layers -->
+  <canvas id="confetti-canvas" aria-hidden="true"></canvas>
+  <div id="floating-xp-layer" aria-hidden="true"></div>
+  <div id="toast-container" aria-live="polite"></div>
+
+  <!-- TOP NAVIGATION & DOPAMINE HUD -->
+  <header class="header-shell">
+    <div class="topbar">
+      <div class="topbar-left">
+        <div class="brand">
+          <div class="brand-logo" title="Penguin Gym Linux 2 (Avançado)">🐧</div>
+          <div class="brand-text">
+            <div class="brand-title-row">
+              <h1>Penguin Gym Linux 2</h1>
+              <span class="badge-rhel">RHEL 10</span>
+              <span class="badge-advanced">AVANÇADO</span>
+            </div>
+            <p class="brand-subtitle">Red Hat Enterprise Linux 10 · Produção (JBoss · Load · LVM) + RHCSA EX200</p>
+          </div>
+        </div>
+      </div>
+
+      <!-- Gamification HUD -->
+      <div class="topbar-hud">
+        <!-- Rank & XP -->
+        <div class="hud-card hud-rank" id="hud-rank-card" title="Seu Nível e XP acumulado">
+          <div class="hud-rank-top">
+            <span id="hud-rank-label" class="rank-pill">Lv 1 · 🐧 Operador</span>
+            <span id="hud-xp-text" class="xp-text">0 XP</span>
+          </div>
+          <div class="mini-bar-track">
+            <div id="hud-xp-fill" class="mini-bar-fill xp-fill" style="width: 0%"></div>
+          </div>
+        </div>
+
+        <!-- Combo & Daily Goal -->
+        <div class="hud-pills">
+          <div class="hud-pill combo-pill" id="hud-combo" title="Combo atual (acerte sem solução para multiplicar XP)">
+            <span>🔥</span>
+            <span id="hud-combo-val">x1</span>
+          </div>
+          <div class="hud-pill daily-pill" id="hud-daily" title="Meta diária de treinos">
+            <span>🎯</span>
+            <span id="hud-daily-val">0/5</span>
+          </div>
+          <div class="hud-pill rhcsa-pill" id="hud-rhcsa" title="Nota estimada RHCSA V10 (mínimo 210/300)">
+            <span>🎓</span>
+            <span id="hud-rhcsa-val">0/300</span>
+          </div>
+        </div>
+
+        <!-- Actions -->
+        <div class="topbar-actions">
+          <button class="icon-btn" id="btn-badges" title="Conquistas &amp; Progresso">
+            🏆 <span id="hud-badges-count">0</span>
+          </button>
+          <button class="icon-btn active" id="btn-sound" title="Ativar/Desativar efeitos sonoros (WebAudio)">
+            🔊
+          </button>
+          <button class="icon-btn active" id="btn-toggle-inspector" title="Mostrar/Ocultar Painel Gráfico">
+            🖥️
+          </button>
+          <button class="icon-btn danger-hover" id="btn-reset-all" title="Resetar progresso salvo">
+            🔄
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Dedicated Mode Switcher Strip (Zero Overlap at Any Width!) -->
+    <div class="subbar">
+      <nav class="mode-switcher" aria-label="Modos de Treino">
+        <button class="mode-btn active" data-mode="lab" title="Prática no Terminal RHEL 10 + Produção">
+          <span class="mode-ico">🏋️</span>
+          <span>Terminal Lab</span>
+        </button>
+        <button class="mode-btn" data-mode="sprint" title="Flash Drills cronometrados para reflexo rápido">
+          <span class="mode-ico">⚡</span>
+          <span>Sprint Reflexo</span>
+          <span class="mode-tag">DOPAMINA</span>
+        </button>
+        <button class="mode-btn" data-mode="bughunt" title="Ache o erro em comandos, configs e pegadinhas dos PDFs">
+          <span class="mode-ico">🔍</span>
+          <span>Caça ao Bug</span>
+        </button>
+        <button class="mode-btn" data-mode="cheatsheet" title="Cola de Guerra + Correções dos PDFs + Mapa RHCSA">
+          <span class="mode-ico">📖</span>
+          <span>Cola de Guerra</span>
+        </button>
+      </nav>
+      <div class="subbar-tip">
+        <span>💡 Dica: conclua sem abrir Solução para ganhar <strong>+50% XP 🏆 Sem Spotter</strong> · Use <strong>⚡ Reboot VM</strong> para testar persistência real</span>
+      </div>
+    </div>
+  </header>
+
+  <!-- =========================================================
+       VIEW 1: TERMINAL LAB (3-COLUMN IDE WORKBENCH)
+       ========================================================= -->
+  <main id="view-lab" class="view-container active lab-grid">
+    <!-- LEFT SIDEBAR: MODULES & MISSIONS -->
+    <aside class="sidebar-left">
+      <div class="sidebar-search">
+        <input type="text" id="lesson-search" placeholder="🔍 Buscar missão ou comando (ex: lvm, jboss, grub)..." autocomplete="off" />
+      </div>
+
+      <!-- Progress summary -->
+      <div class="sidebar-progress-box">
+        <div class="sp-row">
+          <span class="sp-label">Progresso do Plano</span>
+          <span class="sp-count" id="lab-progress-text">0/42 (0%)</span>
+        </div>
+        <div class="sp-track">
+          <div class="sp-fill" id="lab-progress-fill" style="width: 0%"></div>
+        </div>
+        <div class="sp-meta">
+          <span id="lab-mastery-text">⭐ 0 Sem Spotter</span>
+          <span id="lab-streak-text">🔥 1 dia</span>
+        </div>
+      </div>
+
+      <!-- 7 Module Category Grid (6 Modules + Boss Fights) -->
+      <div class="category-grid" id="category-grid"></div>
+
+      <!-- Active Category Header -->
+      <div class="lesson-list-header">
+        <span id="active-cat-title">💾 Storage, LVM &amp; Snapshots</span>
+        <span id="active-cat-count" class="cat-badge">0/8</span>
+      </div>
+
+      <!-- Scrollable Mission List -->
+      <div class="lesson-list" id="lesson-list"></div>
+    </aside>
+
+    <!-- CENTER WORKSPACE: MISSION BRIEF + LIVE CHECKLIST + TERMINAL -->
+    <section class="workspace-center">
+      <!-- Mission Header Card -->
+      <div class="mission-header">
+        <div class="mission-top-row">
+          <div class="mission-meta-left">
+            <span class="mission-num-pill" id="mission-num">Missão #1 de 42</span>
+            <span class="mission-tag-pill" id="mission-origin">RHCSA Q17</span>
+            <span class="mission-diff-pill" id="mission-diff">CRÍTICO</span>
+            <span class="mission-xp-pill" id="mission-xp">+120 XP</span>
+          </div>
+          <div class="mission-nav-btns">
+            <button class="btn-nav" id="btn-prev-lesson" title="Missão anterior">⬅ Anterior</button>
+            <button class="btn-nav" id="btn-next-lesson" title="Próxima missão">Próxima ➡</button>
+          </div>
+        </div>
+
+        <h2 class="mission-title" id="mission-title">Carregando missão...</h2>
+        <p class="mission-desc" id="mission-desc"></p>
+
+        <!-- Action & Scaffolding Bar -->
+        <div class="mission-controls">
+          <div class="controls-left">
+            <button class="btn-scaffold btn-hint" id="btn-hint">💡 Dica</button>
+            <button class="btn-scaffold btn-sol" id="btn-solution">🔑 Solução</button>
+            <button class="btn-scaffold btn-exec" id="btn-exec-solution" title="Executa os comandos passo a passo (sem bônus Sem Spotter)">▶ Auto-Executar</button>
+            <button class="btn-scaffold btn-why" id="btn-why">🧠 Por quê?</button>
+          </div>
+          <div class="controls-right" id="man-chips"></div>
+        </div>
+
+        <!-- Collapsible Hint / Solution / Why Drawers -->
+        <div class="drawer drawer-hint hidden" id="drawer-hint"></div>
+        <div class="drawer drawer-solution hidden" id="drawer-solution"></div>
+        <div class="drawer drawer-why hidden" id="drawer-why"></div>
+
+        <!-- LIVE SUB-STEP CHECKLIST (Dopamine Per-Step!) -->
+        <div class="steps-checklist" id="steps-checklist"></div>
+      </div>
+
+      <!-- TERMINAL EMULATOR -->
+      <div class="terminal-shell" id="terminal-shell">
+        <div class="terminal-chrome">
+          <div class="term-dots">
+            <span class="dot red"></span>
+            <span class="dot amber"></span>
+            <span class="dot green"></span>
+          </div>
+          <div class="term-title" id="term-title">root@node2:~ (RHEL 10)</div>
+          <div class="term-tools">
+            <button class="term-tool-btn reboot-btn" id="btn-reboot-vm" title="Reinicia a VM simulada e valida persistência pós-reboot!">
+              ⚡ Reboot VM
+            </button>
+            <button class="term-tool-btn" id="btn-term-help" title="Comandos disponíveis nesta missão">❓ Ajuda</button>
+            <button class="term-tool-btn" id="btn-term-clear" title="Limpar tela (Ctrl+L)">🧹 Limpar</button>
+            <button class="term-tool-btn" id="btn-term-reset" title="Reiniciar estado desta missão">🔄 Reset</button>
+          </div>
+        </div>
+
+        <!-- Terminal Output Stream -->
+        <div class="terminal-output" id="terminal-output" tabindex="0"></div>
+
+        <!-- Terminal Input Line -->
+        <div class="terminal-input-bar">
+          <span class="term-prompt" id="term-prompt">[root@node2 ~]#</span>
+          <input
+            type="text"
+            id="term-input"
+            class="term-input"
+            placeholder="Digite o comando Linux e pressione Enter (Tab autocompleta)..."
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="off"
+            spellcheck="false"
+          />
+          <div class="term-kbd-hints">
+            <span class="kbd-chip" id="btn-tab-complete">Tab ⇥</span>
+            <span class="kbd-chip primary" id="btn-enter-run">Enter ↵</span>
+          </div>
+        </div>
+
+        <!-- Reboot Simulation Overlay -->
+        <div class="reboot-overlay hidden" id="reboot-overlay">
+          <div class="reboot-box">
+            <div class="reboot-spinner">⚡</div>
+            <div class="reboot-title" id="reboot-title">Reiniciando VM RHEL 10...</div>
+            <pre class="reboot-log" id="reboot-log"></pre>
+          </div>
+        </div>
+      </div>
+
+      <!-- MISSION COMPLETE BANNER -->
+      <div class="complete-banner hidden" id="complete-banner">
+        <div class="complete-info">
+          <span class="complete-ico" id="complete-ico">🎉</span>
+          <div>
+            <div class="complete-headline" id="complete-headline">Missão concluída!</div>
+            <div class="complete-sub" id="complete-sub">+120 XP • Sem Spotter Bônus!</div>
+          </div>
+        </div>
+        <button class="btn-next-cta" id="btn-banner-next">Próxima Missão <kbd>N</kbd> ➔</button>
+      </div>
+    </section>
+
+    <!-- RIGHT SIDEBAR: LIVE GRAPHICAL INSPECTOR (4 CONTEXTUAL TABS) -->
+    <aside class="sidebar-right" id="sidebar-right">
+      <div class="inspector-tabs">
+        <button class="insp-tab active" data-tab="monitor">📊 Monitor</button>
+        <button class="insp-tab" data-tab="storage">💾 Storage</button>
+        <button class="insp-tab" data-tab="services">⚙️ Serviços</button>
+        <button class="insp-tab" data-tab="system">📂 Sistema</button>
+      </div>
+      <div class="inspector-body" id="inspector-body"></div>
+    </aside>
+  </main>
+
+  <!-- =========================================================
+       VIEW 2: SPRINT / REFLEXO (FLASH DRILLS CRONOMETRADOS)
+       ========================================================= -->
+  <main id="view-sprint" class="view-container sprint-view">
+    <div class="arena-container">
+      <div class="arena-header">
+        <div>
+          <span class="arena-kicker">⚡ MODO DOPAMINA · REFLEXO DE PLANTÃO &amp; PROVA</span>
+          <h2>Sprint de Reflexo Linux</h2>
+          <p>Responda cenários reais de produção e RHCSA V10 sob pressão. Sequências sem erro ativam <strong>FEVER MODE (x3 XP)</strong>!</p>
+        </div>
+        <div class="sprint-filter-row" id="sprint-filters">
+          <button class="filter-chip active" data-filter="all">🔥 Tudo (42)</button>
+          <button class="filter-chip" data-filter="storage">💾 Storage &amp; Snapshots</button>
+          <button class="filter-chip" data-filter="perf">📈 Load &amp; Boot</button>
+          <button class="filter-chip" data-filter="scripts">🤖 Scripts &amp; Timers</button>
+          <button class="filter-chip" data-filter="jboss">☕ JBoss &amp; SELinux</button>
+          <button class="filter-chip" data-filter="users">👥 Users &amp; Flatpak</button>
+          <button class="filter-chip" data-filter="rhel">🎩 RHEL, RPM &amp; Core</button>
+        </div>
+      </div>
+
+      <!-- Sprint Stage -->
+      <div class="sprint-stage" id="sprint-stage"></div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       VIEW 3: CAÇA AO BUG (CODE REVIEW & PEGADINHAS DOS PDFs)
+       ========================================================= -->
+  <main id="view-bughunt" class="view-container bughunt-view">
+    <div class="arena-container">
+      <div class="arena-header">
+        <div>
+          <span class="arena-kicker">🔍 MALÍCIA DE SÊNIOR · ERROS REAIS DE PRODUÇÃO &amp; PDFs</span>
+          <h2>Caça ao Bug</h2>
+          <p>Encontre a linha que vai <strong>derrubar a produção ou zerar a questão após o reboot</strong>. Inclui todas as pegadinhas corrigidas dos simulados RHCSA V10.</p>
+        </div>
+        <div class="bughunt-stats">
+          <span class="stat-pill" id="bughunt-progress">0 / 20 resolvidos</span>
+        </div>
+      </div>
+
+      <div class="bughunt-layout">
+        <div class="bughunt-sidebar" id="bughunt-list"></div>
+        <div class="bughunt-stage" id="bughunt-stage"></div>
+      </div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       VIEW 4: COLA DE GUERRA & RADAR RHCSA
+       ========================================================= -->
+  <main id="view-cheatsheet" class="view-container cheatsheet-view">
+    <div class="arena-container wide">
+      <div class="arena-header">
+        <div>
+          <span class="arena-kicker">📖 REFERÊNCIA RÁPIDA DE BOLSO · ZERO ENROLAÇÃO</span>
+          <h2>Cola de Guerra — Produção + RHCSA V10</h2>
+          <p>Rituais de persistência, protocolo pré-restart de JBoss, triage de 30s de Load Average, correções dos PDFs e seu radar de aprovação.</p>
+        </div>
+      </div>
+      <div id="cheatsheet-content" class="cheatsheet-grid"></div>
+    </div>
+  </main>
+
+  <!-- =========================================================
+       MODAL: EDITOR INTERATIVO (VIM / NANO SIMULADO)
+       ========================================================= -->
+  <div class="modal-backdrop hidden" id="editor-modal" role="dialog" aria-modal="true">
+    <div class="editor-window">
+      <div class="editor-header">
+        <div class="editor-title-wrap">
+          <span class="editor-badge" id="editor-mode-badge">VIM</span>
+          <span class="editor-filepath" id="editor-filepath">/etc/fstab</span>
+        </div>
+        <div class="editor-actions">
+          <button class="btn-editor-helper" id="btn-editor-template" title="Inserir sugestão/snippet de referência">✨ Inserir Template</button>
+          <button class="btn-editor-save" id="btn-editor-save">💾 Salvar &amp; Sair (:wq / Ctrl+S)</button>
+          <button class="btn-editor-cancel" id="btn-editor-cancel">✖ Sair sem salvar (:q!)</button>
+        </div>
+      </div>
+      <textarea id="editor-textarea" class="editor-textarea" spellcheck="false"></textarea>
+      <div class="editor-footer">
+        <span id="editor-status">-- INSERT --  (Dica: edite o arquivo e pressione Ctrl+S ou clique em Salvar &amp; Sair)</span>
+        <div class="vim-cmd-wrap">
+          <input type="text" id="vim-cmd-input" class="vim-cmd-input" placeholder=":wq ou :q!" />
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: GRUB BOOTLOADER INTERATIVO (Q15 RESET ROOT)
+       ========================================================= -->
+  <div class="modal-backdrop hidden" id="grub-modal" role="dialog" aria-modal="true">
+    <div class="grub-window">
+      <div class="grub-header">GNU GRUB version 2.12 — RHEL 10 (node2.lab.example.com)</div>
+      <div id="grub-screen-menu" class="grub-body">
+        <div class="grub-box">
+          <div class="grub-entry selected">* Red Hat Enterprise Linux (6.12.0-55.el10.x86_64) 10.0 (Coughlan)</div>
+          <div class="grub-entry">  Red Hat Enterprise Linux (0-rescue-8a7c12d9e4) 10.0 (Coughlan)</div>
+        </div>
+        <p class="grub-hint">Pressione <kbd>e</kbd> (ou clique abaixo) para editar os parâmetros de boot do kernel selecionado.</p>
+        <div class="grub-actions">
+          <button class="btn-grub primary" id="btn-grub-edit">⌨️ Pressionar 'e' (Editar Kernel)</button>
+          <button class="btn-grub" id="btn-grub-cancel">Cancelar Boot</button>
+        </div>
+      </div>
+      <div id="grub-screen-edit" class="grub-body hidden">
+        <p class="grub-hint">Localize a linha <code>linux</code> e adicione <code>rw init=/bin/bash</code> (ou <code>rd.break</code>) ao final — removendo <code>ro</code> se usar <code>rw init=/bin/bash</code>.</p>
+        <pre class="grub-static">load_video
+set gfx_payload=keep
+insmod gzio</pre>
+        <label class="grub-label" for="grub-linux-line">Linha do kernel (<code>linux</code>):</label>
+        <input type="text" id="grub-linux-line" class="grub-input" value="linux ($root)/vmlinuz-6.12.0-55.el10.x86_64 root=/dev/mapper/rhel-root ro crashkernel=1G-4G:192M rhgb quiet" />
+        <pre class="grub-static">initrd ($root)/initramfs-6.12.0-55.el10.x86_64.img</pre>
+        <div class="grub-actions">
+          <button class="btn-grub primary" id="btn-grub-boot">🚀 Ctrl+X (Inicializar com Edição)</button>
+          <button class="btn-grub" id="btn-grub-back">⬅ Voltar</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: CONQUISTAS & PERFIL DO ATLETA LINUX
+       ========================================================= -->
+  <div class="modal-backdrop hidden" id="badges-modal" role="dialog" aria-modal="true">
+    <div class="badges-window">
+      <div class="badges-header">
+        <div>
+          <h3>🏆 Sala de Troféus &amp; Radar RHCSA V10</h3>
+          <p id="badges-summary">Desbloqueie medalhas dominando Produção + RHCSA sem depender de spotter.</p>
+        </div>
+        <button class="icon-btn" id="btn-close-badges">✖</button>
+      </div>
+      <div class="badges-content" id="badges-content"></div>
+    </div>
+  </div>
+
+  <!-- Scripts (ordered cleanly, works on file://, localhost, and Vercel!) -->
+  <script defer src="js/sound-fx.js"></script>
+  <script defer src="js/state.js"></script>
+  <script defer src="js/man-pages.js"></script>
+  <script defer src="js/lessons-data.js"></script>
+  <script defer src="js/drills-data.js"></script>
+  <script defer src="js/system-sim.js"></script>
+  <script defer src="js/inspector-ui.js"></script>
+  <script defer src="js/terminal-ui.js"></script>
+  <script defer src="js/app.js"></script>
+</body>
+</html>
