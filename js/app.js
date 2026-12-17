@@ -67,7 +67,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* =================================================================
-     HUD RENDERING (STAGE-DRIVEN LEVEL + EX200 INTERNAL INDEX + SRS)
+     HUD RENDERING (COMPACT TOPBAR + PROFILE POPOVER)
      ================================================================= */
   function renderHUD() {
     const st = State.get();
@@ -75,37 +75,6 @@ document.addEventListener('DOMContentLoaded', () => {
     const exRadar = State.getEx200Radar();
     const dueList = State.getDueReviews();
 
-    document.getElementById('hud-rank-label').textContent = `Lv ${current.level} · ${current.title}`;
-    document.getElementById('hud-xp-text').textContent = `${domStages}/10 etapas · ${st.xp} XP`;
-    document.getElementById('hud-xp-fill').style.width = `${pct}%`;
-
-    const comboEl = document.getElementById('hud-combo');
-    document.getElementById('hud-combo-val').textContent = `x${st.combo}`;
-    comboEl.classList.toggle('on-fire', st.combo >= 3);
-
-    const dailyEl = document.getElementById('hud-daily');
-    document.getElementById('hud-daily-val').textContent = `${st.dailyCount}/${st.dailyGoal}`;
-    dailyEl.classList.toggle('goal-done', st.dailyCount >= st.dailyGoal);
-
-    const rhEl = document.getElementById('hud-rhcsa');
-    document.getElementById('hud-rhcsa-val').textContent = `${exRadar.score}/300`;
-    rhEl.classList.toggle('passed', exRadar.cleanPct >= 70);
-    rhEl.classList.toggle('close', exRadar.cleanPct >= 40 && exRadar.cleanPct < 70);
-
-    document.getElementById('hud-badges-count').textContent = Object.keys(st.badges).length;
-
-    const pingBtn = document.getElementById('btn-daily-ping');
-    if (pingBtn) {
-      const avail = State.isDailyPingAvailable();
-      pingBtn.classList.toggle('active', avail);
-      pingBtn.textContent = avail ? '🔔•' : '🔔';
-    }
-
-    const soundBtn = document.getElementById('btn-sound');
-    soundBtn.textContent = st.soundEnabled ? '🔊' : '🔇';
-    soundBtn.classList.toggle('active', st.soundEnabled);
-
-    // Sidebar progress — ONLY counts published Core missions (79), keeping SRE isolated!
     const coreTotal = CORE_LESSONS.length;
     const doneCore = CORE_LESSONS.filter((l) => {
       const s = State.getLessonRadarState(l.id);
@@ -118,71 +87,82 @@ document.addEventListener('DOMContentLoaded', () => {
     const fixedCore = CORE_LESSONS.filter((l) => State.getLessonRadarState(l.id) === 'fixed').length;
     const donePct = coreTotal ? Math.round((doneCore / coreTotal) * 100) : 0;
 
-    document.getElementById('lab-progress-text').textContent = `${doneCore}/${coreTotal} (${donePct}%)`;
-    document.getElementById('lab-progress-fill').style.width = `${donePct}%`;
-    document.getElementById('lab-mastery-text').textContent = `⭐ ${cleanCore} Sem ajuda · 🧠 ${fixedCore} Retidos`;
-    document.getElementById('lab-streak-text').textContent = `🔥 ${st.streakDays} dia${st.streakDays > 1 ? 's' : ''}`;
+    // Compact topbar trigger
+    const cmpProg = document.getElementById('hud-compact-progress');
+    if (cmpProg) cmpProg.textContent = `${doneCore}/${coreTotal}`;
+    const cmpLvl = document.getElementById('hud-compact-lvl');
+    if (cmpLvl) cmpLvl.textContent = `Lv ${current.level}`;
+
+    // Popover details
+    const rankEl = document.getElementById('hud-rank-label');
+    if (rankEl) rankEl.textContent = `Lv ${current.level} · ${current.title.replace(/^[^\w]+/, '')}`;
+    const xpEl = document.getElementById('hud-xp-text');
+    if (xpEl) xpEl.textContent = `${domStages}/10 etapas · ${st.xp} XP`;
+    const fillEl = document.getElementById('hud-xp-fill');
+    if (fillEl) fillEl.style.width = `${pct}%`;
+
+    const comboVal = document.getElementById('hud-combo-val');
+    if (comboVal) comboVal.textContent = `x${st.combo}`;
+    const dailyVal = document.getElementById('hud-daily-val');
+    if (dailyVal) dailyVal.textContent = `${st.dailyCount}/${st.dailyGoal}`;
+    const rhVal = document.getElementById('hud-rhcsa-val');
+    if (rhVal) rhVal.textContent = `${exRadar.score}/300`;
+    const bdgCnt = document.getElementById('hud-badges-count');
+    if (bdgCnt) bdgCnt.textContent = Object.keys(st.badges).length;
+
+    const dpDot = document.getElementById('daily-ping-dot');
+    if (dpDot) dpDot.classList.toggle('active', State.isDailyPingAvailable());
+
+    const sndLbl = document.getElementById('sound-state-lbl');
+    if (sndLbl) sndLbl.textContent = st.soundEnabled ? 'Ligado' : 'Mudo';
+
+    // Trails Drawer progress
+    const lpText = document.getElementById('lab-progress-text');
+    if (lpText) lpText.textContent = `${doneCore}/${coreTotal} concluídas (${donePct}%)`;
+    const lpFill = document.getElementById('lab-progress-fill');
+    if (lpFill) lpFill.style.width = `${donePct}%`;
+    const lmText = document.getElementById('lab-mastery-text');
+    if (lmText) lmText.textContent = `${cleanCore} sem ajuda · ${fixedCore} retidas`;
+    const lsText = document.getElementById('lab-streak-text');
+    if (lsText) lsText.textContent = `${st.streakDays} dia${st.streakDays > 1 ? 's' : ''}`;
 
     const dueBtn = document.getElementById('btn-due-reviews');
     if (dueBtn) {
       document.getElementById('due-reviews-count').textContent = dueList.length;
       dueBtn.classList.toggle('hidden', dueList.length === 0);
     }
-
-    const subTip = document.getElementById('subbar-srs-slot');
-    if (subTip) {
-      const errCount = State.getTopErrors(5).length;
-      const nextRec = CORE_LESSONS.find((l) => State.getLessonRadarState(l.id) === 'unseen');
-      subTip.innerHTML = dueList.length > 0
-        ? `<span>🔁 <strong>${dueList.length} revisão(ões) pendente(s)</strong> · Refaça sem ajuda para evoluir para 🧠 Retido</span>`
-        : errCount > 0
-        ? `<span>📓 <strong>${errCount} padrão(ões) no Caderno de Erros</strong> · Próximo passo recomendado: <strong>${esc(nextRec ? `${nextRec.id} ${nextRec.title}` : 'Simulados Etapa 10')}</strong></span>`
-        : `<span>🧭 Próximo passo recomendado: <strong>${esc(nextRec ? `${nextRec.id} · ${nextRec.title}` : 'Revisão livre')}</strong> · Sem ajuda = +50% XP</span>`;
-    }
   }
 
   /* =================================================================
-     LEFT SIDEBAR (10 MAIN STAGES + ISOLATED OPTIONAL SRE TRACK)
+     SLIDE-OVER TRAILS DRAWER (STAGE DROPDOWN + CLEAN MISSION LIST)
      ================================================================= */
+  function openTrailsDrawer() {
+    document.getElementById('trails-drawer')?.classList.remove('hidden');
+    document.getElementById('trails-backdrop')?.classList.remove('hidden');
+    renderSidebar();
+  }
+  function closeTrailsDrawer() {
+    document.getElementById('trails-drawer')?.classList.add('hidden');
+    document.getElementById('trails-backdrop')?.classList.add('hidden');
+  }
+  function closeHudPopover() {
+    document.getElementById('hud-popover')?.classList.add('hidden');
+    document.getElementById('btn-hud-popover')?.setAttribute('aria-expanded', 'false');
+  }
+
   function renderSidebar() {
-    const st = State.get();
-    const catGrid = document.getElementById('category-grid');
-    catGrid.innerHTML = CATEGORIES.map((c) => {
-      const stats = State.getStageStats(c.id);
-      const isAct = activeCategory === c.id && !searchQuery;
-      return `
-        <button class="cat-card ${c.isBoss ? 'boss-cat' : ''} ${isAct ? 'active' : ''}" data-cat="${c.id}">
-          <span class="cat-name">${c.icon} ${c.label}</span>
-          <span class="cat-frac">${stats.doneCore}/${stats.total}</span>
-        </button>`;
-    }).join('');
-
-    // Isolated Optional SRE/Middleware Track button
-    const optSlot = document.getElementById('optional-track-slot');
-    if (optSlot && OPTIONAL_TRACKS && OPTIONAL_TRACKS.length) {
-      const sreTrack = OPTIONAL_TRACKS[0];
-      const sreStats = State.getSreTrackStats();
-      const isAct = activeCategory === 'sre' && !searchQuery;
-      optSlot.innerHTML = `
-        <button class="cat-card ${isAct ? 'active' : ''}" data-cat="sre" style="width:100%;border-style:dashed;border-color:rgba(167,139,250,0.45);" title="Trilha profissional opcional (E01–E05) — fora do EX200 e nunca bloqueia a trilha principal">
-          <span class="cat-name">${sreTrack.icon} ${sreTrack.label} <small style="opacity:0.75">(Opcional · Fora EX200)</small></span>
-          <span class="cat-frac">${sreStats.done}/${sreStats.total}</span>
-        </button>`;
+    const sel = document.getElementById('stage-select');
+    if (sel) {
+      const allCats = [...CATEGORIES, ...(OPTIONAL_TRACKS || [])];
+      sel.innerHTML = allCats.map((c) => {
+        const stats = c.id === 'sre' ? State.getSreTrackStats() : State.getStageStats(c.id);
+        const done = c.id === 'sre' ? stats.done : stats.doneCore;
+        const label = c.id === 'sre'
+          ? `Opcional · SRE / Middleware (${done}/${stats.total})`
+          : `Etapa ${c.num} · ${c.label.replace(/^\d+\s*·\s*/, '')} (${done}/${stats.total})`;
+        return `<option value="${c.id}" ${activeCategory === c.id ? 'selected' : ''}>${esc(label)}</option>`;
+      }).join('');
     }
-
-    document.querySelectorAll('#category-grid .cat-card, #optional-track-slot .cat-card').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        searchQuery = '';
-        document.getElementById('lesson-search').value = '';
-        activeCategory = btn.dataset.cat;
-        const firstInCat = LESSONS.find((l) => l.category === activeCategory);
-        if (firstInCat && currentLesson.category !== activeCategory) {
-          loadLesson(firstInCat.id);
-        } else {
-          renderSidebar();
-        }
-      });
-    });
 
     let visible = LESSONS;
     if (searchQuery) {
@@ -194,14 +174,14 @@ document.addEventListener('DOMContentLoaded', () => {
         (l.newCmds || []).join(' ').toLowerCase().includes(q) ||
         (l.classification || []).join(' ').toLowerCase().includes(q)
       );
-      document.getElementById('active-cat-title').textContent = `🔍 Resultados para "${searchQuery}"`;
+      document.getElementById('active-cat-title').textContent = `Busca: "${searchQuery}"`;
       document.getElementById('active-cat-count').textContent = `${visible.length} encontradas`;
     } else {
       const allCats = [...CATEGORIES, ...(OPTIONAL_TRACKS || [])];
       const catObj = allCats.find((c) => c.id === activeCategory);
       visible = LESSONS.filter((l) => l.category === activeCategory);
       const done = visible.filter((l) => ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(l.id))).length;
-      document.getElementById('active-cat-title').textContent = catObj ? catObj.fullTitle : '';
+      document.getElementById('active-cat-title').textContent = catObj ? catObj.fullTitle.replace(/^[^\w]+/, '') : '';
       document.getElementById('active-cat-count').textContent = `${done}/${visible.length}`;
     }
 
@@ -209,39 +189,37 @@ document.addEventListener('DOMContentLoaded', () => {
     listEl.innerHTML = visible.map((l) => {
       const radarState = State.getLessonRadarState(l.id);
       const isActive = l.id === currentLesson.id;
-      const dot = radarState === 'fixed' ? '🧠'
-        : radarState === 'reviewing' ? '🔁'
-        : radarState === 'clean' ? '★'
+      const dot = radarState === 'fixed' ? '●'
+        : radarState === 'reviewing' ? '↻'
+        : radarState === 'clean' ? '✓'
         : radarState === 'assisted' ? '✓'
-        : radarState === 'validate_prior' ? '🔎'
+        : radarState === 'validate_prior' ? '?'
         : '○';
       const primaryClass = (l.classification || ['EX200'])[0];
-      const pillCls = l.optional ? 'pill-optional'
-        : primaryClass.includes('EX200') ? 'pill-rhcsa'
-        : primaryClass.includes('Integração') ? 'pill-prod'
-        : 'pill-daily';
+      const shortTag = primaryClass.includes('EX200') ? 'EX200'
+        : primaryClass.includes('SRE') ? 'SRE'
+        : primaryClass.includes('Integração') ? 'Boss'
+        : 'Comp.';
       return `
         <button class="lesson-item ${isActive ? 'active' : ''} ${['clean', 'reviewing', 'fixed'].includes(radarState) ? 'done mastered' : radarState === 'assisted' ? 'done' : ''}" data-lesson="${l.id}">
           <span class="lesson-status-dot" title="Estado: ${radarState}">${dot}</span>
           <div class="lesson-item-text">
-            <div class="lesson-item-title"><code style="font-size:10.5px;opacity:0.75;margin-right:4px;">${l.id}</code>${esc(l.title)}</div>
-            <div class="lesson-item-sub">
-              <span class="pill-mini ${pillCls}">${esc(primaryClass)}</span>
-              <span class="pill-mini pill-crit">${diffStars(l.diffLevel)}</span>
-              <span>${l.estimatedMinutes || 6}m</span>
-              <span>+${l.xp} XP</span>
-            </div>
+            <div class="lesson-item-title"><span class="lesson-item-id">${l.id}</span>${esc(l.title)}</div>
           </div>
+          <span class="lesson-item-tag">${shortTag}</span>
         </button>`;
     }).join('');
 
     listEl.querySelectorAll('.lesson-item').forEach((btn) => {
-      btn.addEventListener('click', () => loadLesson(btn.dataset.lesson));
+      btn.addEventListener('click', () => {
+        loadLesson(btn.dataset.lesson);
+        closeTrailsDrawer();
+      });
     });
   }
 
   /* =================================================================
-     MISSION LOADING (CONTRATO SEÇÃO 7 + RITUAL O-A-P-P)
+     MISSION LOADING (SOLUÇÃO 6 — CALM GUIDE + ZERO DUPLICATE TERMINAL)
      ================================================================= */
   function loadLesson(lessonId) {
     if (autoExecTimer) { clearInterval(autoExecTimer); autoExecTimer = null; }
@@ -265,15 +243,20 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const trackList = lesson.optional ? SRE_LESSONS : CORE_LESSONS;
     const trackIdx = trackList.findIndex((l) => l.id === lesson.id);
+    const stageShort = lesson.optional ? `${lesson.id} · SRE` : `${lesson.id} · Etapa ${lesson.stage}`;
+    const tbTrail = document.getElementById('tb-current-trail');
+    if (tbTrail) tbTrail.textContent = stageShort;
+
+    const focusTxt = document.getElementById('focus-bar-text');
+    if (focusTxt) focusTxt.textContent = `${lesson.id} · ${lesson.title} — ${lesson.objective || ''}`;
+
     const stageLabel = lesson.optional ? `SRE Opcional · ${lesson.id} (${trackIdx + 1}/${trackList.length})` : `Etapa ${lesson.stage} · ${lesson.id} (${trackIdx + 1}/${trackList.length})`;
     document.getElementById('mission-num').textContent = stageLabel;
     document.getElementById('mission-origin').textContent = (lesson.classification || []).join(' + ');
-    const diffEl = document.getElementById('mission-diff');
-    const riskEmoji = lesson.riskLevel === 'high' ? '⚠️ Risco alto' : lesson.riskLevel === 'medium' ? '⚡ Risco médio' : '🛡️ Seguro';
-    diffEl.textContent = `${diffStars(lesson.diffLevel)} · ~${lesson.estimatedMinutes || 6} min · ${riskEmoji}`;
-    diffEl.className = 'mission-diff-pill' + (lesson.diffLevel <= 2 ? ' mid' : '');
+    const riskTxt = lesson.riskLevel === 'high' ? 'Risco alto' : lesson.riskLevel === 'medium' ? 'Risco médio' : 'Seguro';
+    document.getElementById('mission-diff').textContent = `~${lesson.estimatedMinutes || 6} min · ${riskTxt}`;
     document.getElementById('mission-xp').textContent = `+${lesson.xp}${lesson.optional ? ' SRE' : ''} XP`;
-    document.getElementById('mission-title').textContent = `${lesson.id} · ${lesson.title}`;
+    document.getElementById('mission-title').textContent = lesson.title;
     document.getElementById('mission-desc').innerHTML = lesson.desc;
 
     // Boss Variant button
@@ -287,12 +270,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (prereqs.length > 0 || priorState === 'validate_prior') {
       prereqEl.classList.remove('hidden');
       const priorBadge = priorState === 'validate_prior'
-        ? '<span class="pill-mini pill-crit" style="margin-right:6px;">🔎 Migrada de missão dividida — valide este objetivo</span>'
+        ? '<span class="prereq-link pending">Validar conhecimento anterior</span>'
         : '';
-      prereqEl.innerHTML = priorBadge + (prereqs.length > 0 ? '<span>🔗 Pré-requisitos:</span>' + prereqs.map((pid) => {
+      prereqEl.innerHTML = priorBadge + (prereqs.length > 0 ? '<span>Pré-requisitos:</span>' + prereqs.map((pid) => {
         const pl = LESSONS.find((x) => x.id === pid);
         const done = ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(pid));
-        return `<button class="prereq-link ${done ? 'done' : 'pending'}" data-goto="${pid}">${done ? '✓' : '○'} ${esc(pl ? `${pl.id} ${pl.title.slice(0, 26)}` : pid)}</button>`;
+        return `<button class="prereq-link ${done ? 'done' : 'pending'}" data-goto="${pid}">${done ? '✓' : '○'} ${esc(pl ? pl.id : pid)}</button>`;
       }).join('') : '');
       prereqEl.querySelectorAll('.prereq-link').forEach((b) => {
         b.addEventListener('click', () => loadLesson(b.dataset.goto));
@@ -301,8 +284,10 @@ document.addEventListener('DOMContentLoaded', () => {
       prereqEl.classList.add('hidden');
     }
 
-    // Mental Model + ASCII Diagram + Objective + Commands
-    document.getElementById('mission-new-cmds').innerHTML = (lesson.newCmds || [])
+    // Collapsible Mental Model (closed by default so O-A-P-P steps stay cleanly above the fold!)
+    const mentalBox = document.getElementById('mission-mental-box');
+    if (mentalBox) mentalBox.open = false;
+    document.getElementById('mission-new-cmds').innerHTML = (lesson.newCmds || []).slice(0, 4)
       .map((c) => `<span class="cmd-tag">${esc(c)}</span>`)
       .join('');
     document.getElementById('mission-mental-text').innerHTML = lesson.mentalModel || '';
@@ -313,14 +298,11 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       diagEl.classList.add('hidden');
     }
-    document.getElementById('mission-objective').innerHTML = `<strong>🎯 Objetivo observável:</strong> ${esc(lesson.objective || '')}`;
+    document.getElementById('mission-objective').innerHTML = `<strong>Objetivo:</strong> ${esc(lesson.objective || '')}`;
 
     const execBtn = document.getElementById('btn-exec-solution');
     const alreadyDone = ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(lesson.id));
-    execBtn.textContent = alreadyDone ? '▶ Rever (Auto)' : '👁️ Demo (0 XP)';
-    execBtn.title = alreadyDone
-      ? 'Reexecutar passo a passo para revisão visual.'
-      : 'Roda em Modo Demo (0 XP — marca como Assistida se aberta, não substitui praticar digitando!).';
+    execBtn.textContent = alreadyDone ? 'Rever (Auto)' : 'Demo (0 XP)';
 
     const allIdx = LESSONS.findIndex((l) => l.id === lesson.id);
     document.getElementById('btn-prev-lesson').disabled = allIdx <= 0;
@@ -331,31 +313,30 @@ document.addEventListener('DOMContentLoaded', () => {
     ['btn-hint-concept', 'btn-hint-cmds', 'btn-solution', 'btn-why'].forEach((id) => document.getElementById(id).classList.remove('open'));
     document.getElementById('complete-banner').classList.add('hidden');
 
-    document.getElementById('drawer-hint-concept').innerHTML = `<strong>💡 Dica 1 — Conceito (camada/ferramenta, sem comando pronto):</strong> ${esc(lesson.hintConcept || '')}`;
-    document.getElementById('drawer-hint-cmds').innerHTML = `<strong>🧭 Dica 2 — Sintaxe Parcial:</strong> ${esc(lesson.hintCmds || '')}`;
+    document.getElementById('drawer-hint-concept').innerHTML = `<strong>Dica 1 — Conceito:</strong> ${esc(lesson.hintConcept || '')}`;
+    document.getElementById('drawer-hint-cmds').innerHTML = `<strong>Dica 2 — Sintaxe Parcial:</strong> ${esc(lesson.hintCmds || '')}`;
     document.getElementById('drawer-solution').innerHTML = `
-      <strong>🔑 Solução Comentada (marca tentativa como Assistida e agenda nova tentativa independente em ~24h):</strong>
+      <strong>Solução Comentada (marca tentativa como Assistida e agenda revisão em ~24h):</strong>
       <pre>${esc(lesson.solution.join('\n'))}</pre>
-      <div style="font-size:11.5px;color:var(--text-secondary);margin-top:4px;"><strong>Reset seguro:</strong> ${esc(lesson.resetStrategy)}</div>`;
+      <div style="font-size:11.5px;color:var(--text-muted);margin-top:6px;">Reset seguro: ${esc(lesson.resetStrategy)}</div>`;
     document.getElementById('drawer-why').innerHTML = `
-      <strong>⚠️ Armadilha típica:</strong> ${esc(lesson.trap || '')}<br/>
-      <strong>🧠 Por que isso importa:</strong> ${esc(lesson.why || '')}<br/>
-      <strong>📚 Referências oficiais:</strong> ${esc((lesson.references || []).join(' · ') || 'man / --help / /usr/share/doc')}`;
+      <strong>Armadilha típica:</strong> ${esc(lesson.trap || '')}<br/>
+      <strong>Por que isso importa:</strong> ${esc(lesson.why || '')}<br/>
+      <strong>Referências:</strong> ${esc((lesson.references || []).join(' · ') || 'man / --help / /usr/share/doc')}`;
 
-    // Accurate man chips (Seção 14.1)
+    // Accurate man chips
     const manBox = document.getElementById('man-chips');
-    manBox.innerHTML = (lesson.manCmds || []).map((m) => `<button class="man-chip" data-man="${m}">📖 man ${m}</button>`).join('');
+    manBox.innerHTML = (lesson.manCmds || []).map((m) => `<button class="man-chip" data-man="${m}">man ${m}</button>`).join('');
     manBox.querySelectorAll('.man-chip').forEach((btn) => {
-      btn.addEventListener('click', () => TerminalUI.executeCommand(`man ${btn.dataset.man}`));
+      btn.addEventListener('click', () => {
+        setRightPane('terminal');
+        TerminalUI.executeCommand(`man ${btn.dataset.man}`);
+      });
     });
 
-    // Terminal intro
+    // CLEAN TERMINAL: Zero duplicate blue callout! Just 1 quiet dimmed line.
     TerminalUI.clear();
-    TerminalUI.appendCallout(
-      `${stageLabel} · ${(lesson.classification || []).join(' + ')} — ${lesson.title}`,
-      `${lesson.desc}<br/><span style="color:#86efac;">🎯 Meta: ${esc(lesson.objective || '')}</span>`,
-      lesson.isBoss
-    );
+    TerminalUI.appendOutput(`# ${lesson.id} · ${lesson.title} — digite "help" ou comece pela etapa Observar.`, 'muted');
     TerminalUI.updatePrompt();
 
     renderSteps(false);
@@ -365,16 +346,16 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('term-input')?.focus();
   }
 
-  /* ---- Ritual O-A-P-P + Feedback Específico de Falha Parcial ---- */
+  /* ---- Clean Vertical O-A-P-P Steps List ---- */
   function renderSteps(grantStepFx = true) {
     const box = document.getElementById('steps-checklist');
     let totalDone = 0;
 
     const phaseMeta = {
-      observe: { cls: 'phase-observe', txt: '👁️ OBSERVAR' },
-      act:     { cls: 'phase-act',     txt: '🛠️ AGIR' },
-      persist: { cls: 'phase-persist', txt: '💾 PERSISTIR' },
-      verify:  { cls: 'phase-verify',  txt: '✅ PROVAR' },
+      observe: { cls: 'phase-observe', txt: 'Observar' },
+      act:     { cls: 'phase-act',     txt: 'Agir' },
+      persist: { cls: 'phase-persist', txt: 'Persistir' },
+      verify:  { cls: 'phase-verify',  txt: 'Provar' },
     };
 
     let html = currentLesson.steps.map((st, idx) => {
@@ -391,31 +372,29 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
       const pm = phaseMeta[st.phase] || phaseMeta.act;
-      const hintAttr = !ok && st.failHint ? ` title="💡 Pendente: ${esc(st.failHint)}"` : '';
+      const hintAttr = !ok && st.failHint ? ` title="Pendente: ${esc(st.failHint)}"` : '';
       return `
-        <div class="step-pill ${ok ? 'done' : ''}"${hintAttr}>
+        <div class="step-row ${ok ? 'done' : ''}"${hintAttr}>
           <span class="step-check">${ok ? '✓' : idx + 1}</span>
-          <span class="phase-tag ${pm.cls}">${pm.txt}</span>
+          <span class="phase-lbl ${pm.cls}">${pm.txt}</span>
           <span>${esc(st.label)}</span>
         </div>`;
     }).join('');
 
-    // Seção 2.2: Em missões somente leitura, Persistir aparece explicitamente como "Não se aplica"
     if (currentLesson.isReadOnly) {
       html += `
-        <div class="step-pill done" style="opacity:0.75;border-style:dashed;">
+        <div class="step-row na">
           <span class="step-check">—</span>
-          <span class="phase-tag phase-persist">💾 PERSISTIR</span>
+          <span class="phase-lbl phase-persist">Persistir</span>
           <span>Não se aplica — missão somente de leitura</span>
         </div>`;
     }
 
-    // Feedback específico de falha parcial (Seção 7.2 #7)
     const firstPending = currentLesson.steps.find((st) => {
       try { return !st.check(sim); } catch (_) { return true; }
     });
     if (grantStepFx && totalDone > 0 && totalDone < currentLesson.steps.length && firstPending && firstPending.failHint) {
-      html += `<div style="width:100%;font-size:11.5px;color:#fcd34d;margin-top:4px;padding:4px 8px;background:rgba(245,158,11,0.09);border-radius:6px;">🔎 <strong>Próximo requisito pendente:</strong> ${esc(firstPending.failHint)}</div>`;
+      html += `<div class="step-pending-hint"><strong>Pendente:</strong> ${esc(firstPending.failHint)}</div>`;
     }
 
     box.innerHTML = html;
@@ -1327,7 +1306,7 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   document.querySelectorAll('.mode-btn').forEach((btn) => btn.addEventListener('click', () => switchMode(btn.dataset.mode)));
-  document.getElementById('hud-rhcsa')?.addEventListener('click', () => switchMode('cheatsheet'));
+  document.getElementById('hud-rhcsa')?.addEventListener('click', () => { closeHudPopover(); switchMode('cheatsheet'); });
 
   // Sprint mode, timer & filter listeners
   document.getElementById('btn-sprint-only-done')?.addEventListener('click', () => { State.get().sprintOnlyDone = true; State.save(); startSprint(sprintFilter); });
@@ -1411,6 +1390,7 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btn-due-reviews')?.addEventListener('click', () => {
+    closeHudPopover();
     const due = State.getDueReviews();
     if (due.length) {
       switchMode('lab');
@@ -1419,21 +1399,73 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
+  // Right Pane Tab Switcher (Terminal | Inspetor VM)
+  function setRightPane(pane) {
+    document.querySelectorAll('.ws-tab').forEach((b) => b.classList.toggle('active', b.dataset.pane === pane));
+    document.getElementById('pane-terminal')?.classList.toggle('hidden', pane !== 'terminal');
+    document.getElementById('pane-inspector')?.classList.toggle('hidden', pane !== 'inspector');
+    if (pane === 'inspector') InspectorUI.render(sim);
+    else document.getElementById('term-input')?.focus();
+  }
+  document.querySelectorAll('.ws-tab').forEach((btn) => btn.addEventListener('click', () => setRightPane(btn.dataset.pane)));
+
+  // Trails Drawer & Stage Dropdown
+  document.getElementById('btn-open-trails')?.addEventListener('click', openTrailsDrawer);
+  document.getElementById('btn-open-trails-footer')?.addEventListener('click', openTrailsDrawer);
+  document.getElementById('btn-close-trails')?.addEventListener('click', closeTrailsDrawer);
+  document.getElementById('trails-backdrop')?.addEventListener('click', closeTrailsDrawer);
+  document.getElementById('stage-select')?.addEventListener('change', (e) => {
+    searchQuery = '';
+    const sInp = document.getElementById('lesson-search');
+    if (sInp) sInp.value = '';
+    activeCategory = e.target.value;
+    renderSidebar();
+  });
+
+  // Profile / HUD Popover
+  document.getElementById('btn-hud-popover')?.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const pop = document.getElementById('hud-popover');
+    const opening = pop.classList.contains('hidden');
+    pop.classList.toggle('hidden', !opening);
+    e.currentTarget.setAttribute('aria-expanded', String(opening));
+  });
+  document.addEventListener('click', (e) => {
+    if (!e.target.closest('.hud-popover-wrap')) closeHudPopover();
+  });
+
+  // Focus Mode
+  function toggleFocusMode(forceState = null) {
+    const lab = document.getElementById('view-lab');
+    const bar = document.getElementById('focus-bar');
+    const btn = document.getElementById('btn-focus-mode');
+    const next = forceState !== null ? forceState : !lab.classList.contains('focus-active');
+    lab.classList.toggle('focus-active', next);
+    bar?.classList.toggle('hidden', !next);
+    btn?.classList.toggle('active', next);
+    if (next) document.getElementById('term-input')?.focus();
+  }
+  document.getElementById('btn-focus-mode')?.addEventListener('click', () => {
+    if (activeMode !== 'lab') switchMode('lab');
+    toggleFocusMode();
+  });
+  document.getElementById('btn-exit-focus')?.addEventListener('click', () => toggleFocusMode(false));
+
   // Modals: Daily Ping, Placement, Badges
-  document.getElementById('btn-daily-ping')?.addEventListener('click', openDailyPingModal);
+  document.getElementById('btn-daily-ping')?.addEventListener('click', () => { closeHudPopover(); openDailyPingModal(); });
   document.getElementById('btn-dismiss-daily-ping')?.addEventListener('click', () => {
     State.dismissDailyPingToday();
     document.getElementById('daily-ping-modal').classList.add('hidden');
     renderHUD();
   });
 
-  document.getElementById('btn-placement')?.addEventListener('click', openPlacementModal);
+  document.getElementById('btn-placement')?.addEventListener('click', () => { closeHudPopover(); openPlacementModal(); });
   document.getElementById('btn-skip-placement')?.addEventListener('click', () => {
     State.applyPlacementResult(1);
     document.getElementById('placement-modal').classList.add('hidden');
   });
 
-  document.getElementById('btn-badges')?.addEventListener('click', openBadgesModal);
+  document.getElementById('btn-badges')?.addEventListener('click', () => { closeHudPopover(); openBadgesModal(); });
   document.getElementById('btn-close-badges')?.addEventListener('click', () => document.getElementById('badges-modal').classList.add('hidden'));
   document.getElementById('badges-modal')?.addEventListener('click', (e) => { if (e.target.id === 'badges-modal') e.target.classList.add('hidden'); });
 
@@ -1446,27 +1478,27 @@ document.addEventListener('DOMContentLoaded', () => {
     if (st.soundEnabled) SoundFX.stepComplete(2);
   });
 
-  document.getElementById('btn-toggle-inspector')?.addEventListener('click', (e) => {
-    const lab = document.getElementById('view-lab');
-    const right = document.getElementById('sidebar-right');
-    const hidden = right.classList.toggle('hidden');
-    lab.classList.toggle('inspector-hidden', hidden);
-    e.currentTarget.classList.toggle('active', !hidden);
-  });
-
   document.getElementById('btn-reset-all')?.addEventListener('click', () => {
+    closeHudPopover();
     if (confirm('Deseja zerar todo o seu progresso, XP, Caderno de Erros, Telemetria e revisões SRS?')) {
       State.resetAll();
       loadLesson(LESSONS[0].id);
-      showToast('🔄', 'Progresso Resetado', 'Começando limpo em M01!', 'ok');
+      showToast('↺', 'Progresso Resetado', 'Começando limpo em M01.', 'ok');
     }
   });
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') {
+      closeTrailsDrawer();
+      closeHudPopover();
+    }
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     if (activeMode === 'lab' && tag !== 'input' && tag !== 'textarea') {
-      if (e.key.toLowerCase() === 'n' && !document.getElementById('complete-banner').classList.contains('hidden')) {
+      if (e.key === 'F' && e.shiftKey) {
+        e.preventDefault();
+        toggleFocusMode();
+      } else if (e.key.toLowerCase() === 'n' && !document.getElementById('complete-banner').classList.contains('hidden')) {
         e.preventDefault();
         goRelative(1);
       }
