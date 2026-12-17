@@ -5,7 +5,7 @@ window.PG2 = window.PG2 || {};
 
 (function () {
   const AUTOCOMPLETE_WORDS = [
-    'lsblk', 'fdisk', 'partprobe', 'mkswap', 'blkid', 'swapon', 'pvcreate', 'vgcreate',
+    'lsblk', 'findmnt', 'xfs_growfs', 'fdisk', 'partprobe', 'mkswap', 'blkid', 'swapon', 'pvcreate', 'vgcreate',
     'lvcreate', 'lvresize', 'lvreduce', 'lvremove', 'lvconvert', 'pvs', 'vgs', 'lvs',
     'mkfs.ext4', 'mkfs.xfs', 'mount', 'umount', 'e2fsck', 'resize2fs', 'df', 'du',
     'lsof', 'truncate', 'nproc', 'uptime', 'vmstat', 'iostat', 'pidstat', 'free',
@@ -316,8 +316,11 @@ window.PG2 = window.PG2 || {};
       if (tpl) {
         ta.value = tpl;
       } else if (activeEditorPath === '/etc/fstab' && simRef) {
-        const extra = simRef.lesson?.id === 'm1-swap'
+        const lid = simRef.lesson?.id || '';
+        const extra = lid === 'e5-swap'
           ? '\nUUID=9f8e-swap-sdb1  none  swap  defaults  0 0\n'
+          : lid === 'e5-part-fstab'
+          ? '\nUUID=8a1c-xfs-sdb1  /mnt/dados  xfs  defaults  0 0\n'
           : '\nUUID=c4d5-lvqa-0060  /mnt/qa  ext4  defaults  0 0\n';
         ta.value = ta.value.trimEnd() + extra;
       }

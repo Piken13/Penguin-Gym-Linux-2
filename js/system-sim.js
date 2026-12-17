@@ -162,7 +162,7 @@ window.PG2 = window.PG2 || {};
         findUserDone: false,
         findSizeDone: false,
         threadDumpCollected: false,
-        fwReloaded: false,
+        fwReloaded: sc.fwReloaded !== undefined ? !!sc.fwReloaded : (sc.firewallPorts || []).includes('82/tcp'),
         curl82Ok: false,
         nmUp: false,
         sshKeyGenerated: false,
@@ -172,11 +172,20 @@ window.PG2 = window.PG2 || {};
         fuserKilledIso: false,
         sighupSent: false,
         rsyncDone: false,
+        rsyncDryRun: false,
         dos2unixDone: false,
         shutdownScheduled: false,
         shutdownCancelled: false,
         sshCopyIdDone: false,
+        sysrootReady: false,
+        johnCreatedUmaskTest: false,
       };
+    }
+
+    logErr(key, category, label, tip) {
+      if (window.PG2.State && window.PG2.State.recordError) {
+        window.PG2.State.recordError(key, category, label, tip);
+      }
     }
 
     /* ---------- Helpers for Lesson Step Checks ---------- */
@@ -218,6 +227,10 @@ window.PG2 = window.PG2 || {};
         const swapLines = text.split('\n').filter((l) => /^\s*UUID=\S+\s+(none|swap)\s+swap\b/.test(l));
         return swapLines.length >= 2;
       }
+      if (p && p.fs && p.fs !== 'swap') {
+        const rx = new RegExp(`^\\s*UUID=\\S+\\s+\\/\\S+\\s+${p.fs}\\b`, 'm');
+        return rx.test(text);
+      }
       if (lv && lv.mount) {
         const rx = new RegExp(`^\\s*UUID=\\S+\\s+${lv.mount.replace(/\//g, '\\/')}\\s+`, 'm');
         return rx.test(text);
@@ -226,7 +239,7 @@ window.PG2 = window.PG2 || {};
     }
 
     getPrompt() {
-      if (this.flags.inEmergencyShell) return 'bash-5.2#';
+      if (this.flags.inEmergencyShell) return this.flags.sysrootReady ? 'sh-5.2#' : 'switch_root:/#';
       const shortHost = this.host.split('.')[0];
       const dir = this.cwd === '/root' || this.cwd === `/home/${this.currentUser}` ? '~' : this.cwd.split('/').pop() || '/';
       const sym = this.currentUser === 'root' ? '#' : '$';
@@ -238,16 +251,18 @@ window.PG2 = window.PG2 || {};
       const hasInit = /init=\/bin\/bash/.test(kernelLine) && /\brw\b/.test(kernelLine);
       const hasRdBreak = /\brd\.break\b/.test(kernelLine);
       if (!hasInit && !hasRdBreak) {
-        return { ok: false, msg: 'Parâmetro inválido! Adicione "rw init=/bin/bash" (trocando ro por rw) ou "rd.break" ao final da linha linux.' };
+        this.logErr('grub-param', 'Boot', 'Parâmetro GRUB inválido no reset de senha root', 'Use rd.break (oficial Red Hat) ou troque ro por rw init=/bin/bash.');
+        return { ok: false, msg: 'Parâmetro inválido! Adicione "rd.break" (caminho oficial Red Hat) ou troque "ro" por "rw init=/bin/bash".' };
       }
       this.flags.inEmergencyShell = true;
+      this.flags.sysrootReady = hasInit; // rd.break requer mount -o remount,rw /sysroot && chroot /sysroot!
       this.currentUser = 'root';
       this.cwd = '/';
       return {
         ok: true,
         output: hasRdBreak
-          ? 'Boot interrompido com rd.break! Shell de emergência montado.\n(No simulador, / já está pronto para passwd e touch /.autorelabel — ou rode mount -o remount,rw /sysroot && chroot /sysroot).'
-          : 'Inicializando kernel com rw init=/bin/bash...\nVocê está no shell de emergência como root (/) montado em leitura/escrita.\nPróximo passo: altere a senha (passwd), crie /.autorelabel e rode exec /sbin/init.',
+          ? '✅ Boot interrompido no initramfs com rd.break (método oficial Red Hat)!\nPróximos passos:\n  1) mount -o remount,rw /sysroot\n  2) chroot /sysroot\n  3) passwd root (ou echo "..." | passwd --stdin root)\n  4) touch /.autorelabel\n  5) exit / reboot'
+          : '✅ Inicializando kernel com rw init=/bin/bash (atalho aceito!).\nRaiz (/) já está montada em rw. Próximo passo: passwd, touch /.autorelabel e exec /sbin/init.',
       };
     }
 
@@ -286,6 +301,7 @@ window.PG2 = window.PG2 || {};
         }
         const [src, mnt, fstype] = cols;
         if (src.startsWith('/dev/sd') && src !== '/dev/sda1' && src !== '/dev/sda2') {
+          this.logErr('fstab-dev', 'Persistência', 'Usou /dev/sdX1 no /etc/fstab em vez de UUID=', 'Sempre pegue o UUID com blkid e escreva UUID=... no /etc/fstab.');
           logs.push(`[ WARN ] ${src} usa nome de device em vez de UUID= no /etc/fstab (arriscado no RHCSA!).`);
         }
         if (fstype === 'swap') {
@@ -307,6 +323,15 @@ window.PG2 = window.PG2 || {};
           if (matchedLv) {
             matchedLv.mounted = true;
             logs.push(`[  OK  ] Mounted ${mnt} (${matchedLv.fs}, ${src}).`);
+          } else {
+            for (const d of this.disks) {
+              for (const p of d.parts) {
+                if (p.fs && p.fs !== 'swap' && (src === `UUID=${p.uuid}` || src === p.name || (p.name === '/dev/sdb1' && src.startsWith('UUID=')))) {
+                  p.mount = mnt;
+                  logs.push(`[  OK  ] Mounted ${mnt} (${p.fs}, ${src}).`);
+                }
+              }
+            }
           }
         }
       }
@@ -380,16 +405,26 @@ window.PG2 = window.PG2 || {};
       // Emergency shell commands (Q15 GRUB)
       if (this.flags.inEmergencyShell) {
         if (/^mount\s+-o\s+remount,rw\s+\/sysroot/.test(cmd)) {
-          return { out: '/sysroot remontado em modo leitura/escrita (rw).', tone: 'ok' };
+          this.flags.sysrootRemounted = true;
+          return { out: '/sysroot remontado em modo leitura/escrita (rw). Agora rode: chroot /sysroot', tone: 'ok' };
         }
         if (/^chroot\s+\/sysroot/.test(cmd)) {
-          return { out: 'Ambiente chroot /sysroot ativo. Agora altere a senha root e rode touch /.autorelabel.', tone: 'ok' };
+          this.flags.sysrootReady = true;
+          return { out: 'Ambiente chroot /sysroot ativo (sh-5.2#). Agora altere a senha root (passwd) e rode touch /.autorelabel.', tone: 'ok' };
         }
         if (/^passwd(\s+root)?$/.test(cmd)) {
+          if (!this.flags.sysrootReady) {
+            this.logErr('grub-ro', 'Boot', 'Tentou passwd antes de remount,rw /sysroot e chroot /sysroot', 'No rd.break, rode mount -o remount,rw /sysroot e chroot /sysroot primeiro.');
+            return { out: '❌ /sysroot ainda está somente leitura (ro)! Rode primeiro: mount -o remount,rw /sysroot && chroot /sysroot', tone: 'err' };
+          }
           this.rootPassword = 'compedel@777';
           return { out: 'Changing password for user root.\nNew password: ***********\nRetype new password: ***********\npasswd: all authentication tokens updated successfully (compedel@777).', tone: 'ok' };
         }
         if (/echo\s+["']?([^"'\s]+)["']?\s*\|\s*passwd\s+--stdin\s+root/.test(cmd)) {
+          if (!this.flags.sysrootReady) {
+            this.logErr('grub-ro', 'Boot', 'Tentou passwd antes de remount,rw /sysroot e chroot /sysroot', 'No rd.break, rode mount -o remount,rw /sysroot e chroot /sysroot primeiro.');
+            return { out: '❌ /sysroot ainda está somente leitura (ro)! Rode primeiro: mount -o remount,rw /sysroot && chroot /sysroot', tone: 'err' };
+          }
           const m = cmd.match(/echo\s+["']?([^"'\s]+)["']?\s*\|\s*passwd\s+--stdin\s+root/);
           this.rootPassword = m[1];
           return { out: `Changing password for user root.\npasswd: all authentication tokens updated successfully.`, tone: 'ok' };
@@ -400,8 +435,9 @@ window.PG2 = window.PG2 || {};
         }
         if (/^(exec\s+\/sbin\/init|reboot(\s+-f)?|sync;.*reboot)/.test(cmd)) {
           if (!this.flags.autorelabelSet) {
+            this.logErr('grub-relabel', 'Segurança', 'Reiniciou após reset de senha SEM touch /.autorelabel', 'Sempre crie touch /.autorelabel antes de reiniciar para o SELinux aceitar /etc/shadow.');
             return {
-              out: '❌ ERRO CRÍTICO DE SELINUX!\nVocê reiniciou SEM criar /.autorelabel!\nApós o boot, o contexto de /etc/shadow está inválido e o login root FALHA.\nRode: touch /.autorelabel  e depois  exec /sbin/init',
+              out: '❌ ERRO CRÍTICO DE SELINUX!\nVocê reiniciou SEM criar /.autorelabel!\nApós o boot, o contexto de /etc/shadow está inválido e o login root FALHA.\nRode: touch /.autorelabel  e depois  reboot (ou exec /sbin/init)',
               tone: 'err',
             };
           }
@@ -414,22 +450,39 @@ window.PG2 = window.PG2 || {};
           };
         }
         if (/^exit$/.test(cmd)) {
-          return { out: 'Saindo do chroot. Agora finalize com: exec /sbin/init  ou  reboot', tone: 'info' };
+          return { out: 'Saindo do chroot. Agora finalize com: reboot  ou  exec /sbin/init', tone: 'info' };
         }
       }
 
-      // Special Auto-Exec helper for Q15 GRUB
+      // Special Demo helpers for Q15 GRUB
+      if (cmd === 'grub-sim-rdbreak') {
+        this.flags.inEmergencyShell = true;
+        this.flags.sysrootReady = false;
+        return { out: 'GRUB editado com rd.break -> Ctrl+X -> Initramfs (switch_root:/#).', tone: 'ok' };
+      }
       if (cmd === 'grub-sim-edit') {
         this.flags.inEmergencyShell = true;
-        return { out: 'GRUB editado com rw init=/bin/bash -> Ctrl+X -> Shell de emergência root ativo (bash-5.2#).', tone: 'ok' };
+        this.flags.sysrootReady = true;
+        return { out: 'GRUB editado com rw init=/bin/bash -> Ctrl+X -> Shell de emergência root ativo (sh-5.2#).', tone: 'ok' };
       }
 
       // ---- RED HAT (RHEL 10) GUARD: BLOCK DEBIAN/UBUNTU COMMANDS ----
       if (/^(apt|apt-get|dpkg|ufw|aptitude)\b/.test(cmd)) {
         const badCmd = cmd.split(/\s+/)[0];
+        this.logErr('debian-cmd', 'Distro RHEL', `Tentou usar "${badCmd}" (Debian/Ubuntu) no RHEL 10`, 'No Red Hat use dnf/rpm para pacotes e firewall-cmd para firewall.');
         return {
           out: `bash: ${badCmd}: command not found\n🎩 VOCÊ ESTÁ NO RED HAT ENTERPRISE LINUX 10 (RHEL 10 — PROVA RHCSA)!\nEsqueça comandos Debian/Ubuntu aqui:\n  • Pacotes/Repos: use 'dnf' (install, provides, search, repolist) e 'rpm' (-qa, -qi, -qc, -qf, -V)\n  • Firewall: use 'firewall-cmd' (--permanent --add-port / --add-service + --reload)\n  • Apache: o pacote e serviço chamam 'httpd' (não apache2)!`,
           tone: 'err',
+        };
+      }
+
+      // ---- GENERIC --help SUPPORT ----
+      if (/\s--help\b/.test(cmd)) {
+        const base = cmd.split(/\s+/)[0];
+        const page = window.PG2.MAN_PAGES[base];
+        return {
+          out: page ? `Uso rápido (${base} --help):\n${page}` : `Usage: ${base} [OPTION]... [FILE]...\nAjuda resumida exibida via --help (RHEL 10). Para detalhes completos, use 'man ${base}'.`,
+          tone: 'info',
         };
       }
 
@@ -620,20 +673,35 @@ window.PG2 = window.PG2 || {};
         return { out: lines.join('\n'), tone: 'out' };
       }
 
+      if (/^findmnt\b/.test(cmd)) {
+        const lines = ['TARGET      SOURCE         FSTYPE OPTIONS', '/           /dev/sda1      xfs    rw,relatime,seclabel', '├─/proc     proc           proc   rw,nosuid,nodev,noexec', '└─/sys      sysfs          sysfs  rw,seclabel,nosuid'];
+        for (const d of this.disks) {
+          for (const p of d.parts) {
+            if (p.mount && p.mount !== '/') lines.push(`└─${p.mount.padEnd(9)} ${p.name.padEnd(14)} ${(p.fs || 'xfs').padEnd(6)} rw,relatime`);
+          }
+        }
+        Object.entries(this.lvs).forEach(([path, lv]) => {
+          if (lv.mounted) lines.push(`└─${lv.mount.padEnd(9)} ${path.padEnd(14)} ${(lv.fs || 'xfs').padEnd(6)} rw,relatime`);
+        });
+        return { out: lines.join('\n'), tone: 'out' };
+      }
+
       if (/^fdisk\s+(\/dev\/\S+)/.test(cmd)) {
         const dev = cmd.match(/^fdisk\s+(\/dev\/\S+)/)[1];
         const disk = this.disks.find((d) => d.name === dev);
         if (!disk) return { out: `fdisk: cannot open ${dev}: No such file or directory`, tone: 'err' };
         const partName = `${dev}1`;
         if (!disk.parts.find((p) => p.name === partName)) {
-          const isSwapMission = this.lesson && this.lesson.id === 'm1-swap';
+          const lid = this.lesson ? this.lesson.id : '';
+          const isSwapMission = lid === 'e5-swap' || lid === 'm1-swap';
+          const isPartFstab = lid === 'e5-part-fstab';
           disk.table = 'GPT';
           disk.parts.push({
             name: partName,
-            size: isSwapMission ? '756M' : '1000M',
-            type: isSwapMission ? 'Linux swap (GPT 19)' : 'Linux LVM (GPT 44)',
+            size: isSwapMission ? '756M' : isPartFstab ? '2G' : '1000M',
+            type: isSwapMission ? 'Linux swap (GPT 19)' : isPartFstab ? 'Linux filesystem (GPT 20)' : 'Linux LVM (GPT 44)',
             fs: '',
-            uuid: isSwapMission ? '9f8e-swap-sdb1' : 'd7e8-lvm-sdc1',
+            uuid: isSwapMission ? '9f8e-swap-sdb1' : isPartFstab ? '8a1c-xfs-sdb1' : 'd7e8-lvm-sdc1',
           });
         }
         return {
@@ -785,10 +853,19 @@ window.PG2 = window.PG2 || {};
         if (!szM || !pathM) return { out: 'Uso: lvreduce -L 220M /dev/vg0/dados', tone: 'err' };
         const lv = this.lvs[pathM[1]];
         if (!lv) return { out: `LV ${pathM[1]} não encontrado.`, tone: 'err' };
-        if (lv.fs === 'xfs') return { out: '❌ ERRO FATAL: XFS NÃO PODE SER REDUZIDO! Reduzir um LV XFS destrói os dados.', tone: 'err' };
-        if (lv.mounted) return { out: '❌ PERIGO! Desmonte o filesystem ext4 antes de reduzir (umount → e2fsck -f → resize2fs → lvreduce)!', tone: 'err' };
+        if (lv.fs === 'xfs') {
+          this.logErr('xfs-shrink', 'Destrutivo', 'Tentou reduzir volume formatado em XFS', 'XFS NÃO suporta redução! Apenas ext4 reduz offline.');
+          return { out: '❌ ERRO FATAL: XFS NÃO PODE SER REDUZIDO! Reduzir um LV XFS destrói os dados.', tone: 'err' };
+        }
+        if (lv.mounted) {
+          this.logErr('lvreduce-mounted', 'Ordem', 'Tentou reduzir ext4 ainda montado', 'Desmonte (umount) e rode e2fsck -f antes de resize2fs e lvreduce.');
+          return { out: '❌ PERIGO! Desmonte o filesystem ext4 antes de reduzir (umount → e2fsck -f → resize2fs → lvreduce)!', tone: 'err' };
+        }
         const target = parseInt(szM[1], 10);
-        if (lv.fsSizeMB > target) return { out: `❌ ORDEM ERRADA! O filesystem ainda tem ${lv.fsSizeMB}M! Rode resize2fs ${pathM[1]} ${target}M ANTES do lvreduce!`, tone: 'err' };
+        if (lv.fsSizeMB > target) {
+          this.logErr('lvreduce-order', 'Ordem', 'Rodou lvreduce ANTES de resize2fs', 'Ao reduzir ext4, diminua o filesystem (resize2fs) SEMPRE antes do LV (lvreduce)!');
+          return { out: `❌ ORDEM ERRADA! O filesystem ainda tem ${lv.fsSizeMB}M! Rode resize2fs ${pathM[1]} ${target}M ANTES do lvreduce!`, tone: 'err' };
+        }
         lv.sizeMB = target;
         return { out: `  Size of logical volume ${lv.vg}/${lv.name} safely reduced to ${target} MiB.`, tone: 'ok' };
       }
@@ -857,10 +934,26 @@ window.PG2 = window.PG2 || {};
         const m = cmd.match(/^mkfs\.(ext4|xfs)\s+(\/dev\/\S+)/);
         const fs = m[1], path = m[2];
         const lv = this.lvs[path];
-        if (!lv) return { out: `mkfs.${fs}: dispositivo ${path} não encontrado.`, tone: 'err' };
-        lv.fs = fs;
+        if (lv) {
+          lv.fs = fs;
+          lv.fsSizeMB = lv.sizeMB;
+          return { out: `Creating filesystem ${fs} on ${path} (${lv.sizeMB} MiB) -> UUID=${lv.uuid} [OK]`, tone: 'ok' };
+        }
+        const part = this.getPart(path);
+        if (part) {
+          part.fs = fs;
+          if (!part.uuid) part.uuid = '8a1c-xfs-sdb1';
+          return { out: `Creating filesystem ${fs} on ${path} (${part.size}) -> UUID=${part.uuid} [OK]`, tone: 'ok' };
+        }
+        return { out: `mkfs.${fs}: dispositivo ${path} não encontrado (rode fdisk + partprobe primeiro!).`, tone: 'err' };
+      }
+
+      if (/^xfs_growfs\s+(\S+)/.test(cmd)) {
+        const mnt = cmd.match(/^xfs_growfs\s+(\S+)/)[1];
+        const lv = Object.values(this.lvs).find((l) => l.mount === mnt && l.fs === 'xfs');
+        if (!lv) return { out: `xfs_growfs: ${mnt} não é um ponto de montagem XFS ativo.`, tone: 'err' };
         lv.fsSizeMB = lv.sizeMB;
-        return { out: `Creating filesystem ${fs} on ${path} (${lv.sizeMB} MiB) -> UUID=${lv.uuid} [OK]`, tone: 'ok' };
+        return { out: `meta-data=${mnt} data blocks changed to match LV (${lv.sizeMB} MiB)!\n✅ Caminho alternativo aceito (lvextend + xfs_growfs = mesmo resultado de lvresize -r!).`, tone: 'ok' };
       }
 
       if (/^umount\s+(\S+)/.test(cmd)) {
@@ -929,6 +1022,18 @@ window.PG2 = window.PG2 || {};
             mounted += 1;
           }
         });
+        for (const d of this.disks) {
+          for (const p of d.parts) {
+            if (p.fs && p.fs !== 'swap' && p.name !== '/dev/sda1' && (fstab.includes(p.uuid) || fstab.includes(p.name))) {
+              const line = fstab.split('\n').find((l) => l.includes(p.uuid) || l.includes(p.name));
+              if (line) {
+                const cols = line.trim().split(/\s+/);
+                if (cols[1] && cols[1].startsWith('/')) p.mount = cols[1];
+              }
+              mounted += 1;
+            }
+          }
+        }
         return { out: mounted > 0 ? 'mount -a concluído sem erros — todos os volumes do /etc/fstab montados!' : 'mount -a executado (nenhum novo mount configurado no /etc/fstab).', tone: mounted > 0 ? 'ok' : 'warn' };
       }
 
@@ -1214,6 +1319,7 @@ window.PG2 = window.PG2 || {};
             return { out: `systemctl: unrecognized option '--now' for '${action}' (--now só existe em enable/disable!).`, tone: 'err' };
           }
           if (unitRaw === 'cronie' || unitRaw === 'cronie.service') {
+            this.logErr('cronie-svc', 'Sintaxe', 'Tentou habilitar serviço "cronie" em vez de "crond"', 'No RHEL 10, o pacote é cronie, mas o daemon systemd chama crond.');
             return { out: 'Failed to enable unit: Unit file cronie.service does not exist.\n⚠️ PEGADINHA DO PDF 2! O pacote é cronie, mas o serviço é: crond', tone: 'err' };
           }
           const isTimer = unitRaw.endsWith('.timer');
@@ -1231,12 +1337,14 @@ window.PG2 = window.PG2 || {};
             return { out: `Timer ${unitRaw}: ${action}${nowFlag ? ' --now' : ''} executado com sucesso.`, tone: 'ok' };
           }
 
-          // Check httpd SELinux port 82 rule before starting!
+          // Check httpd SELinux custom port rule dynamically (supports 82 and Boss 5 variants 84/88/8082!)
           if (unit === 'httpd' && (action === 'start' || action === 'restart' || (action === 'enable' && nowFlag))) {
             const conf = this.files['/etc/httpd/conf/httpd.conf'] || '';
-            if (/Listen\s+82\b/.test(conf) && !this.selinuxHttpPorts.includes(82) && this.selinuxMode === 'Enforcing') {
+            const lm = conf.match(/Listen\s+(\d+)/);
+            const listenPort = lm ? parseInt(lm[1], 10) : 80;
+            if (!this.selinuxHttpPorts.includes(listenPort) && this.selinuxMode === 'Enforcing') {
               return {
-                out: 'Job for httpd.service failed! (13)Permission denied: make_sock: could not bind to address [::]:82\n🛡️ SELinux BLOQUEOU a porta 82! Libere com: semanage port -a -t http_port_t -p tcp 82',
+                out: `Job for httpd.service failed! (13)Permission denied: make_sock: could not bind to address [::]:${listenPort}\n🛡️ SELinux BLOQUEOU a porta ${listenPort}! Libere com: semanage port -a -t http_port_t -p tcp ${listenPort}`,
                 tone: 'err',
               };
             }
@@ -1334,6 +1442,7 @@ window.PG2 = window.PG2 || {};
       if (/^getenforce\b/.test(cmd)) return { out: this.selinuxMode, tone: this.selinuxMode === 'Enforcing' ? 'ok' : 'err' };
       if (/^setenforce\s+0/.test(cmd)) {
         this.selinuxMode = 'Permissive';
+        this.logErr('setenforce-0', 'Segurança', 'Usou setenforce 0 (desabilitou SELinux)', 'NUNCA desabilite SELinux! Use semanage port + restorecon mantendo Enforcing.');
         return { out: '🚨 ALERTA VERMELHO! setenforce 0 desabilitou o SELinux — isso ZERA a questão no RHCSA e viola compliance! Rode setenforce 1 e use semanage port + restorecon.', tone: 'err' };
       }
       if (/^setenforce\s+1/.test(cmd)) {
@@ -1362,8 +1471,13 @@ window.PG2 = window.PG2 || {};
       if (/^firewall-cmd\b/.test(cmd)) {
         if (/--add-port=(\S+)/.test(cmd)) {
           const p = cmd.match(/--add-port=(\S+)/)[1];
+          const isPerm = /--permanent\b/.test(cmd);
+          if (!isPerm) {
+            this.logErr('fw-no-perm', 'Persistência', 'Esqueceu --permanent no firewall-cmd', 'Sem --permanent a regra do firewalld some no reboot! Use --permanent + --reload.');
+            return { out: `success (⚠️ ATENÇÃO: sem --permanent, ${p} some após o reboot! Rode novamente com --permanent e --reload.)`, tone: 'warn' };
+          }
           if (!this.firewallPorts.includes(p)) this.firewallPorts.push(p);
-          return { out: 'success', tone: 'ok' };
+          return { out: 'success (regra permanente salva — agora rode firewall-cmd --reload para aplicar em execução!)', tone: 'ok' };
         }
         if (/--reload/.test(cmd)) {
           this.flags.fwReloaded = true;
@@ -1692,7 +1806,7 @@ window.PG2 = window.PG2 || {};
         const obj = this.users[uname];
         if (!obj) return { out: `usermod: user '${uname}' does not exist`, tone: 'err' };
         const shellM = cmd.match(/-s\s+(\S+)/);
-        const grpM = cmd.match(/-G\s+(\S+)/);
+        const grpM = cmd.match(/-(?:a?G|Ga?)\s+(\S+)/);
         if (shellM) obj.shell = shellM[1];
         if (grpM) {
           grpM[1].split(',').forEach((g) => { if (!obj.groups.includes(g)) obj.groups.push(g); });
@@ -1756,10 +1870,10 @@ window.PG2 = window.PG2 || {};
         return { out: 'Já está na sessão principal (root).', tone: 'muted' };
       }
 
-      if (/^visudo\s+-c/.test(cmd)) {
+      if (/^visudo\s+-(cf|c)\b/.test(cmd)) {
         const content = this.files['/etc/sudoers.d/sysmgrs'] || '';
         if (content && !/%?\w+\s+ALL=/.test(content)) return { out: '/etc/sudoers.d/sysmgrs: syntax error!', tone: 'err' };
-        return { out: '/etc/sudoers: parsed OK\n/etc/sudoers.d/sysmgrs: parsed OK', tone: 'ok' };
+        return { out: '/etc/sudoers.d/sysmgrs: parsed OK (sintaxe validada com segurança!)', tone: 'ok' };
       }
       if (/^sudo\s+-l/.test(cmd)) {
         const hasRule = /NOPASSWD:\s*ALL/.test(this.files['/etc/sudoers.d/sysmgrs'] || '');
@@ -1787,6 +1901,13 @@ window.PG2 = window.PG2 || {};
         const tokens = cmd.trim().split(/\s+/);
         const u = tokens[tokens.length - 1];
         if (this.users[u]) {
+          if (/\s-l\b/.test(cmd)) {
+            const ch = this.users[u].chage || { M: 99999, m: 0, W: 7 };
+            return {
+              out: `Minimum number of days between password change\t\t: ${ch.m}\nMaximum number of days between password change\t\t: ${ch.M}\nNumber of days of warning before password expires\t: ${ch.W}`,
+              tone: 'out',
+            };
+          }
           const M = cmd.match(/-M\s+(\d+)/);
           const m = cmd.match(/-m\s+(\d+)/);
           const W = cmd.match(/-W\s+(\d+)/);
@@ -1966,6 +2087,17 @@ window.PG2 = window.PG2 || {};
       }
 
       if (/^rsync\b/.test(cmd)) {
+        const isDry = /\s-\w*n\b|--dry-run\b/.test(cmd);
+        if (isDry) {
+          this.flags.rsyncDryRun = true;
+          return {
+            out: '(DRY RUN — nenhum arquivo alterado!)\nsending incremental file list\n./\napplication.yml\napp-service.jar\ndeleting old_temp.tmp\n✅ Simulação concluída com segurança! Agora você pode remover o -n para rodar de verdade.',
+            tone: 'info',
+          };
+        }
+        if (/--delete\b/.test(cmd) && !this.flags.rsyncDryRun && this.lesson?.id === 'e7-rsync') {
+          this.logErr('rsync-no-dry', 'Destrutivo', 'Rodou rsync --delete sem simular (-n / --dry-run) antes', 'Em produção, sempre simule com rsync -avzn --delete antes de apagar arquivos no destino!');
+        }
         if (/-a/.test(cmd)) this.flags.rsyncDone = true;
         return {
           out: 'sending incremental file list\n./\napplication.yml\napp-service.jar\n\nsent 142,810 bytes  received 94 bytes  285,808.00 bytes/sec\ntotal size is 48,120,400  speedup is 336.73\n✅ Backup incremental via rsync concluído com sucesso!',
@@ -2035,6 +2167,7 @@ window.PG2 = window.PG2 || {};
         const isUserFlag = /--user\b/.test(cmd);
         if (/remote-add/.test(cmd)) {
           if (this.currentUser === 'root' || !isUserFlag) {
+            this.logErr('flatpak-root', 'Escopo V10', 'Rodou flatpak como root ou sem --user', 'No RHCSA V10, faça su - student e passe --user no remote-add e no install.');
             return {
               out: '⚠️ ARMADILHA V10! Você rodou flatpak remote-add como ROOT ou sem --user!\nIsso instala em escopo --system e ZERA a questão.\nTroque antes com: su - student  e use: flatpak remote-add --user ...',
               tone: 'err',
@@ -2142,7 +2275,13 @@ window.PG2 = window.PG2 || {};
         return { out: `Grupo de ${m[2]} alterado para ${m[1]}.`, tone: 'ok' };
       }
 
-      if (/^mkdir\b/.test(cmd)) return { out: 'Diretório(s) criado(s).', tone: 'ok' };
+      if (/^mkdir\b/.test(cmd)) {
+        if (this.currentUser === 'john') {
+          this.flags.johnCreatedUmaskTest = true;
+          return { out: 'Diretório criado como john (com umask 277 → permissão efetiva dr-x------ / 500!).', tone: 'ok' };
+        }
+        return { out: 'Diretório(s) criado(s).', tone: 'ok' };
+      }
       if (/^cp\s+(\S+)\s+(\S+)/.test(cmd)) {
         const m = cmd.match(/^cp\s+(?:-[a-zA-Z]+\s+)*(\S+)\s+(\S+)/);
         if (m && this.files[m[1]]) this.files[m[2]] = this.files[m[1]];
@@ -2151,16 +2290,22 @@ window.PG2 = window.PG2 || {};
       if (/^touch\s+(\S+)/.test(cmd)) {
         const p = cmd.match(/^touch\s+(\S+)/)[1];
         this.files[p] = this.files[p] || '';
+        if (this.currentUser === 'john') {
+          this.flags.johnCreatedUmaskTest = true;
+          return { out: `Arquivo ${p} criado como john (com umask 277 → permissão efetiva -r-------- / 400!).`, tone: 'ok' };
+        }
         if (p.includes('.dodeploy')) return { out: `Marker ${p} criado! Execute :reload no jboss-cli.sh para confirmar o deploy.`, tone: 'ok' };
         return { out: `Arquivo ${p} atualizado.`, tone: 'ok' };
       }
       if (/^rm\s+.*server\.log/.test(cmd)) {
+        this.logErr('rm-open-log', 'Destrutivo', 'Usou rm em server.log aberto pelo JBoss', 'Nunca dê rm em log aberto! Use truncate -s 0 /opt/jboss/standalone/log/server.log.');
         return { out: '⚠️ CUIDADO! Rodar rm em server.log aberto pelo JBoss NÃO libera espaço em disco! Use: truncate -s 0 /opt/jboss/standalone/log/server.log', tone: 'err' };
       }
       if (/^rm\s+/.test(cmd)) {
         const tokens = cmd.trim().split(/\s+/);
         const target = tokens[tokens.length - 1];
         if ((this.fileAttrs[target] || '').includes('i')) {
+          this.logErr('rm-immutable', 'Permissões', 'Tentou apagar arquivo imutável (+i)', 'Quando o root recebe Operation not permitted, rode lsattr e destrave com chattr -i.');
           return {
             out: `rm: cannot remove '${target}': Operation not permitted\n🔒 ARQUIVO IMUTÁVEL (+i)! Rode 'lsattr ${target}' e remova a trava com 'chattr -i ${target}'.`,
             tone: 'err',
@@ -2185,6 +2330,18 @@ window.PG2 = window.PG2 || {};
       }
 
       if (/^ls\b/.test(cmd)) {
+        if (/>\s*(\S+)\s+2>&1/.test(cmd)) {
+          const dest = cmd.match(/>\s*(\S+)\s+2>&1/)[1];
+          this.files[dest] = "ls: cannot access '/naoexiste': No such file or directory\n";
+          return { out: `✅ stdout + stderr gravados na ordem certa em ${dest}!`, tone: 'ok' };
+        }
+        if (/2>&1\s*>/.test(cmd)) {
+          this.logErr('redir-order', 'Sintaxe', 'Inverteu a ordem do redirecionamento (2>&1 > arquivo)', 'Sempre coloque o arquivo primeiro e 2>&1 depois: > arquivo 2>&1.');
+          return { out: "ls: cannot access '/naoexiste': No such file or directory\n⚠️ PEGADINHA! Em '2>&1 > arquivo', o stderr vazou para a tela! A ordem certa é: > arquivo 2>&1.", tone: 'warn' };
+        }
+        if (cmd.includes('/tmp/u_arq') || cmd.includes('/tmp/u_dir')) {
+          return { out: '-r--------. 1 john john 0 Dec 17 12:10 /tmp/u_arq  (666 - 277 = 400)\ndr-x------. 2 john john 6 Dec 17 12:10 /tmp/u_dir  (777 - 277 = 500)', tone: 'ok' };
+        }
         if (/-lSr\b/.test(cmd)) {
           return {
             out: '-rw-r--r--. 1 root root     412 Dec 17 11:10 /var/log/cron\n-rw-r--r--. 1 root root    4820 Dec 17 11:45 /var/log/dnf.log\n-rw-------. 1 root root   18420 Dec 17 11:52 /var/log/secure\n-rw-r--r--. 1 root root  482100 Dec 17 11:56 /var/log/messages',
@@ -2234,6 +2391,12 @@ window.PG2 = window.PG2 || {};
         const p = cmd.match(/^cat\s+(\S+)/)[1];
         if (this.files[p] !== undefined) {
           let content = this.files[p];
+          const teeM = cmd.match(/\|\s*tee\s+(?:-a\s+)?(\S+)/);
+          if (teeM) {
+            const dest = teeM[1];
+            this.files[dest] = /\btee\s+-a\b/.test(cmd) ? (this.files[dest] || '') + content : content;
+            return { out: `${content.trimEnd()}\n✅ Exibido na tela e gravado em ${dest} via tee!`, tone: 'ok' };
+          }
           const grepM = cmd.match(/\|\s*grep\s+(-c\s+)?(?:-i\s+)?["']?(\S+)["']?/);
           if (grepM) {
             const countOnly = !!grepM[1];

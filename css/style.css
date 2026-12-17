@@ -609,9 +609,8 @@ kbd {
 }
 
 .cat-card.boss-cat {
-  grid-column: span 2;
-  border-color: rgba(239, 68, 68, 0.35);
-  background: rgba(239, 68, 68, 0.08);
+  border-color: rgba(239, 68, 68, 0.4);
+  background: rgba(239, 68, 68, 0.1);
   color: #fca5a5;
 }
 
@@ -810,9 +809,9 @@ kbd {
   background: var(--bg-surface);
   border: 1px solid var(--border-subtle);
   border-radius: var(--radius-md);
-  padding: 11px 14px;
+  padding: 10px 13px;
   flex-shrink: 0;
-  max-height: 44%;
+  max-height: 51%;
   overflow-y: auto;
 }
 
@@ -2128,6 +2127,279 @@ kbd {
   box-shadow: 0 0 8px #fff;
 }
 
+/* =====================================================================
+   PEDAGOGICAL V2 COMPONENTS (MODELO MENTAL, PRÉ-REQUISITOS, 3 FASES,
+   SRS, CADERNO DE ERROS, RADAR 4 ESTADOS & TESTE DE NÍVEL)
+   ===================================================================== */
+.clickable-pill {
+  cursor: pointer;
+  color: inherit;
+  transition: border-color 0.15s, transform 0.12s;
+}
+.clickable-pill:hover {
+  border-color: var(--sky);
+  transform: translateY(-1px);
+}
+
+.srs-due-btn {
+  width: 100%;
+  margin-top: 7px;
+  padding: 5px 8px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(251, 191, 36, 0.5);
+  background: rgba(251, 191, 36, 0.14);
+  color: var(--amber);
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: all 0.15s;
+}
+.srs-due-btn:hover {
+  background: rgba(251, 191, 36, 0.24);
+}
+
+.prereq-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-bottom: 6px;
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.prereq-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: 99px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+  font-size: 10.5px;
+  font-weight: 600;
+  cursor: pointer;
+  font-family: var(--font-sans);
+}
+.prereq-link.done {
+  border-color: rgba(0, 208, 132, 0.45);
+  color: var(--green);
+  background: var(--green-dim);
+}
+.prereq-link.pending {
+  border-color: rgba(251, 191, 36, 0.45);
+  color: var(--amber);
+  background: var(--amber-dim);
+}
+.prereq-link:hover {
+  filter: brightness(1.15);
+}
+
+/* Block 4: Mental Model Card BEFORE the Task */
+.mental-model-card {
+  margin: 7px 0 8px;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(135deg, rgba(56, 189, 248, 0.08), rgba(167, 139, 250, 0.06));
+  border: 1px solid rgba(56, 189, 248, 0.28);
+  padding: 7px 10px;
+}
+
+.mental-model-card summary {
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--sky);
+  list-style: none;
+}
+.mental-model-card summary::-webkit-details-marker { display: none; }
+
+.new-cmds-inline {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-wrap: wrap;
+}
+
+.cmd-tag {
+  font-family: var(--font-mono);
+  font-size: 10px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(56, 189, 248, 0.3);
+  color: #bae6fd;
+}
+
+.mental-body {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+
+.mental-diagram {
+  margin: 6px 0;
+  padding: 7px 9px;
+  border-radius: 5px;
+  background: #07090e;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  color: #86efac;
+  font-size: 11px;
+  line-height: 1.4;
+  overflow-x: auto;
+  white-space: pre;
+}
+
+.objective-line {
+  font-size: 11.5px;
+  color: var(--text-primary);
+  padding: 4px 8px;
+  border-left: 3px solid var(--green);
+  background: rgba(0, 208, 132, 0.08);
+  border-radius: 0 4px 4px 0;
+}
+
+.btn-hint2 {
+  border-color: rgba(56, 189, 248, 0.4) !important;
+  color: var(--sky) !important;
+}
+.drawer-hint2 {
+  background: rgba(56, 189, 248, 0.09);
+  border-color: rgba(56, 189, 248, 0.38);
+  color: #e0f2fe;
+}
+
+.btn-variant {
+  padding: 2px 8px;
+  border-radius: 5px;
+  border: 1px solid rgba(167, 139, 250, 0.55);
+  background: rgba(167, 139, 250, 0.16);
+  color: #ddd6fe;
+  font-family: var(--font-sans);
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.btn-variant:hover {
+  background: rgba(167, 139, 250, 0.3);
+}
+
+/* Phase badges inside steps */
+.phase-tag {
+  font-family: var(--font-mono);
+  font-size: 9.5px;
+  font-weight: 800;
+  padding: 1px 5px;
+  border-radius: 4px;
+  letter-spacing: 0.03em;
+  flex-shrink: 0;
+}
+.phase-observe { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+.phase-act { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+.phase-verify { background: rgba(0, 208, 132, 0.16); color: #6ee7b7; }
+
+/* Completion Banner enhancements */
+.complete-golden {
+  margin-top: 3px;
+  font-size: 11.5px;
+  color: #fde68a;
+}
+.complete-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.btn-bug-cta {
+  padding: 8px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid rgba(251, 191, 36, 0.55);
+  background: rgba(251, 191, 36, 0.15);
+  color: var(--amber);
+  font-weight: 700;
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.btn-bug-cta:hover {
+  background: rgba(251, 191, 36, 0.28);
+}
+
+/* Sprint mode toggle & question code blocks */
+.sprint-mode-toggle {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 6px;
+  flex-wrap: wrap;
+}
+.sprint-question pre {
+  margin-top: 8px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: #07090e;
+  border: 1px solid var(--border-subtle);
+  font-size: 12px;
+  color: #86efac;
+  overflow-x: auto;
+}
+
+/* Radar 4-States & Error Notebook */
+.radar-4states {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 8px;
+  margin-top: 10px;
+}
+.r4-box {
+  background: var(--bg-void);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-sm);
+  padding: 8px 10px;
+  text-align: center;
+}
+.r4-num {
+  font-family: var(--font-mono);
+  font-size: 18px;
+  font-weight: 800;
+}
+.r4-lbl {
+  font-size: 11px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.error-notebook-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: rgba(239, 68, 68, 0.08);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  margin-bottom: 6px;
+}
+
+.cheat-locked {
+  opacity: 0.72;
+  border-style: dashed !important;
+}
+
+.placement-window {
+  max-width: 680px;
+}
+
+.pill-optional {
+  background: rgba(167, 139, 250, 0.16);
+  color: #c4b5fd;
+  border: 1px solid rgba(167, 139, 250, 0.35);
+}
+
 /* Responsive */
 @media (max-width: 1260px) {
   .brand-subtitle { display: none; }
@@ -2137,9 +2409,13 @@ kbd {
 
 @media (max-width: 1024px) {
   html, body { overflow: auto; }
-  .topbar { height: auto; flex-wrap: wrap; padding: 10px; }
+  .topbar { height: auto; flex-wrap: wrap; padding: 10px; gap: 8px; }
+  .topbar-hud { flex-wrap: wrap; gap: 6px; width: 100%; }
+  .subbar { height: auto; flex-wrap: wrap; padding: 6px 10px; }
+  .view-container { height: auto; }
   .lab-grid { grid-template-columns: 1fr; height: auto; overflow: visible; }
   .sidebar-left { max-height: 360px; }
   .terminal-shell { min-height: 380px; }
   .bughunt-layout { grid-template-columns: 1fr; }
+  .radar-4states { grid-template-columns: repeat(2, 1fr); }
 }

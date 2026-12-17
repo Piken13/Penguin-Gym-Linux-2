@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Penguin Gym Linux 2 (Avançado · RHEL 10) — Produção &amp; RHCSA V10</title>
+  <title>Penguin Gym Linux 2 (Avançado · RHEL 10) — Trilha Pedagógica + RHCSA V10</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 100 100%22><text y=%22.9em%22 font-size=%2290%22>🐧</text></svg>" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
@@ -21,22 +21,22 @@
     <div class="topbar">
       <div class="topbar-left">
         <div class="brand">
-          <div class="brand-logo" title="Penguin Gym Linux 2 (Avançado)">🐧</div>
+          <div class="brand-logo" title="Penguin Gym Linux 2 (Avançado · RHEL 10)">🐧</div>
           <div class="brand-text">
             <div class="brand-title-row">
               <h1>Penguin Gym Linux 2</h1>
               <span class="badge-rhel">RHEL 10</span>
-              <span class="badge-advanced">AVANÇADO</span>
+              <span class="badge-advanced">TRILHA v2</span>
             </div>
-            <p class="brand-subtitle">Red Hat Enterprise Linux 10 · Produção (JBoss · Load · LVM) + RHCSA EX200</p>
+            <p class="brand-subtitle">10 Etapas por Dependência · Modelo Mental → Observar → Agir → Provar</p>
           </div>
         </div>
       </div>
 
-      <!-- Gamification HUD -->
+      <!-- Gamification & Learning HUD -->
       <div class="topbar-hud">
-        <!-- Rank & XP -->
-        <div class="hud-card hud-rank" id="hud-rank-card" title="Seu Nível e XP acumulado">
+        <!-- Stage-driven Rank & XP -->
+        <div class="hud-card hud-rank" id="hud-rank-card" title="Nível guiado por Etapas Dominadas (não apenas XP)">
           <div class="hud-rank-top">
             <span id="hud-rank-label" class="rank-pill">Lv 1 · 🐧 Operador</span>
             <span id="hud-xp-text" class="xp-text">0 XP</span>
@@ -46,25 +46,28 @@
           </div>
         </div>
 
-        <!-- Combo & Daily Goal -->
+        <!-- Combo, Daily Goal & Explained RHCSA 0/300 -->
         <div class="hud-pills">
-          <div class="hud-pill combo-pill" id="hud-combo" title="Combo atual (acerte sem solução para multiplicar XP)">
+          <div class="hud-pill combo-pill" id="hud-combo" title="Sequência sem abrir Solução (multiplica XP)">
             <span>🔥</span>
             <span id="hud-combo-val">x1</span>
           </div>
-          <div class="hud-pill daily-pill" id="hud-daily" title="Meta diária de treinos">
+          <div class="hud-pill daily-pill" id="hud-daily" title="Meta diária (revisões rápidas de 5 min também contam!)">
             <span>🎯</span>
             <span id="hud-daily-val">0/5</span>
           </div>
-          <div class="hud-pill rhcsa-pill" id="hud-rhcsa" title="Nota estimada RHCSA V10 (mínimo 210/300)">
-            <span>🎓</span>
+          <button class="hud-pill rhcsa-pill clickable-pill" id="hud-rhcsa" title="Nota estimada do exame RHCSA EX200 (0 a 300 · aprovação 210), medida por objetivos fixados. Clique para ver o Radar!">
+            <span>🎓 RHCSA</span>
             <span id="hud-rhcsa-val">0/300</span>
-          </div>
+          </button>
         </div>
 
         <!-- Actions -->
         <div class="topbar-actions">
-          <button class="icon-btn" id="btn-badges" title="Conquistas &amp; Progresso">
+          <button class="icon-btn" id="btn-placement" title="Etapa 0: Fazer/Refazer Teste de Nível (10 perguntas)">
+            🧭
+          </button>
+          <button class="icon-btn" id="btn-badges" title="Conquistas, Caderno de Erros &amp; Revisões SRS">
             🏆 <span id="hud-badges-count">0</span>
           </button>
           <button class="icon-btn active" id="btn-sound" title="Ativar/Desativar efeitos sonoros (WebAudio)">
@@ -80,81 +83,83 @@
       </div>
     </div>
 
-    <!-- Dedicated Mode Switcher Strip (Zero Overlap at Any Width!) -->
+    <!-- Dedicated Mode Switcher Strip -->
     <div class="subbar">
       <nav class="mode-switcher" aria-label="Modos de Treino">
-        <button class="mode-btn active" data-mode="lab" title="Prática no Terminal RHEL 10 + Produção">
+        <button class="mode-btn active" data-mode="lab" title="Prática guiada em 10 etapas: Observar → Agir → Provar">
           <span class="mode-ico">🏋️</span>
           <span>Terminal Lab</span>
         </button>
-        <button class="mode-btn" data-mode="sprint" title="Flash Drills cronometrados para reflexo rápido">
+        <button class="mode-btn" data-mode="sprint" title="Flash Drills ligados às missões concluídas (4 formatos · 20s/45s)">
           <span class="mode-ico">⚡</span>
           <span>Sprint Reflexo</span>
-          <span class="mode-tag">DOPAMINA</span>
+          <span class="mode-tag">SRS</span>
         </button>
-        <button class="mode-btn" data-mode="bughunt" title="Ache o erro em comandos, configs e pegadinhas dos PDFs">
+        <button class="mode-btn" data-mode="bughunt" title="Reconheça erros reais de produção e de prova antes de cometê-los">
           <span class="mode-ico">🔍</span>
           <span>Caça ao Bug</span>
         </button>
-        <button class="mode-btn" data-mode="cheatsheet" title="Cola de Guerra + Correções dos PDFs + Mapa RHCSA">
+        <button class="mode-btn" data-mode="cheatsheet" title="Radar RHCSA (4 estados), Caderno de Erros, Colas &amp; Biblioteca RHEL 10">
           <span class="mode-ico">📖</span>
-          <span>Cola de Guerra</span>
+          <span>Cola &amp; Radar</span>
         </button>
       </nav>
-      <div class="subbar-tip">
-        <span>💡 Dica: conclua sem abrir Solução para ganhar <strong>+50% XP 🏆 Sem Spotter</strong> · Use <strong>⚡ Reboot VM</strong> para testar persistência real</span>
+      <div class="subbar-tip" id="subbar-srs-slot">
+        <span>💡 Sem abrir Solução = <strong>+50% XP 🏆</strong> · Revisões espaçadas em <strong>1 → 3 → 7 → 21 dias</strong> fixam no Radar RHCSA</span>
       </div>
     </div>
   </header>
 
   <!-- =========================================================
-       VIEW 1: TERMINAL LAB (3-COLUMN IDE WORKBENCH)
+       VIEW 1: TERMINAL LAB (3-COLUMN PEDAGOGICAL WORKBENCH)
        ========================================================= -->
   <main id="view-lab" class="view-container active lab-grid">
-    <!-- LEFT SIDEBAR: MODULES & MISSIONS -->
+    <!-- LEFT SIDEBAR: 10 STAGES & MISSIONS -->
     <aside class="sidebar-left">
       <div class="sidebar-search">
-        <input type="text" id="lesson-search" placeholder="🔍 Buscar missão ou comando (ex: lvm, jboss, grub)..." autocomplete="off" />
+        <input type="text" id="lesson-search" placeholder="🔍 Buscar missão ou comando (ex: vim, lvm, rd.break)..." autocomplete="off" />
       </div>
 
-      <!-- Progress summary -->
+      <!-- Progress summary + Due Reviews -->
       <div class="sidebar-progress-box">
         <div class="sp-row">
-          <span class="sp-label">Progresso do Plano</span>
-          <span class="sp-count" id="lab-progress-text">0/50 (0%)</span>
+          <span class="sp-label">Trilha RHEL 10</span>
+          <span class="sp-count" id="lab-progress-text">0/73 (0%)</span>
         </div>
         <div class="sp-track">
           <div class="sp-fill" id="lab-progress-fill" style="width: 0%"></div>
         </div>
         <div class="sp-meta">
-          <span id="lab-mastery-text">⭐ 0 Sem Spotter</span>
+          <span id="lab-mastery-text">⭐ 0 Sem ajuda · 🧠 0 Fixados</span>
           <span id="lab-streak-text">🔥 1 dia</span>
         </div>
+        <button class="srs-due-btn hidden" id="btn-due-reviews">🔁 <span id="due-reviews-count">0</span> revisões vencidas hoje — Revisar!</button>
       </div>
 
-      <!-- 7 Module Category Grid (6 Modules + Boss Fights) -->
+      <!-- 10-Stage Category Grid -->
       <div class="category-grid" id="category-grid"></div>
 
-      <!-- Active Category Header -->
+      <!-- Active Stage Header -->
       <div class="lesson-list-header">
-        <span id="active-cat-title">💾 Storage, LVM &amp; Snapshots</span>
-        <span id="active-cat-count" class="cat-badge">0/8</span>
+        <span id="active-cat-title">🐚 Etapa 1 · Shell, Arquivos &amp; Texto</span>
+        <span id="active-cat-count" class="cat-badge">0/11</span>
       </div>
 
       <!-- Scrollable Mission List -->
       <div class="lesson-list" id="lesson-list"></div>
     </aside>
 
-    <!-- CENTER WORKSPACE: MISSION BRIEF + LIVE CHECKLIST + TERMINAL -->
+    <!-- CENTER WORKSPACE: 10-BLOCK MISSION BRIEF + LIVE 3-PHASE CHECKLIST + TERMINAL -->
     <section class="workspace-center">
-      <!-- Mission Header Card -->
+      <!-- Mission Header Card (10-Block Pedagogical Mold) -->
       <div class="mission-header">
         <div class="mission-top-row">
           <div class="mission-meta-left">
-            <span class="mission-num-pill" id="mission-num">Missão #1 de 50</span>
-            <span class="mission-tag-pill" id="mission-origin">RHCSA Q17</span>
-            <span class="mission-diff-pill" id="mission-diff">CRÍTICO</span>
-            <span class="mission-xp-pill" id="mission-xp">+120 XP</span>
+            <span class="mission-num-pill" id="mission-num">Etapa 1 · #1/73</span>
+            <span class="mission-tag-pill" id="mission-origin">RHEL 10</span>
+            <span class="mission-diff-pill" id="mission-diff">★☆☆ · 5 min</span>
+            <span class="mission-xp-pill" id="mission-xp">+80 XP</span>
+            <button class="btn-variant hidden" id="btn-boss-variant" title="Sorteia novos valores (porta, tamanho, perfil) para treinar sem decoreba!">🎲 Nova Variante</button>
           </div>
           <div class="mission-nav-btns">
             <button class="btn-nav" id="btn-prev-lesson" title="Missão anterior">⬅ Anterior</button>
@@ -162,26 +167,45 @@
           </div>
         </div>
 
+        <!-- Block 2: Prerequisites bar (clickable links to review!) -->
+        <div class="prereq-bar hidden" id="mission-prereqs"></div>
+
+        <!-- Block 3: Title & Real-world Scenario -->
         <h2 class="mission-title" id="mission-title">Carregando missão...</h2>
         <p class="mission-desc" id="mission-desc"></p>
 
-        <!-- Action & Scaffolding Bar -->
+        <!-- Block 4: Mental Model + ASCII Diagram BEFORE the Task! -->
+        <details class="mental-model-card" id="mission-mental-box" open>
+          <summary>
+            <span>🧠 <strong>Modelo Mental</strong> (entenda antes de digitar)</span>
+            <span class="new-cmds-inline" id="mission-new-cmds"></span>
+          </summary>
+          <div class="mental-body">
+            <p id="mission-mental-text"></p>
+            <pre class="mental-diagram" id="mission-diagram"></pre>
+            <div class="objective-line" id="mission-objective"></div>
+          </div>
+        </details>
+
+        <!-- Block 7: Progressive Scaffolding Bar (3 Steps + Locked Demo Auto-Exec) -->
         <div class="mission-controls">
           <div class="controls-left">
-            <button class="btn-scaffold btn-hint" id="btn-hint">💡 Dica</button>
-            <button class="btn-scaffold btn-sol" id="btn-solution">🔑 Solução</button>
-            <button class="btn-scaffold btn-exec" id="btn-exec-solution" title="Executa os comandos passo a passo (sem bônus Sem Spotter)">▶ Auto-Executar</button>
-            <button class="btn-scaffold btn-why" id="btn-why">🧠 Por quê?</button>
+            <button class="btn-scaffold btn-hint" id="btn-hint-concept" title="Degrau 1: só a ideia/conceito (mantém bônus Sem Spotter)">💡 Dica 1 (Conceito)</button>
+            <button class="btn-scaffold btn-hint2" id="btn-hint-cmds" title="Degrau 2: nomes dos comandos sem resposta pronta">🧭 Dica 2 (Comandos)</button>
+            <button class="btn-scaffold btn-sol" id="btn-solution" title="Degrau 3: resposta completa (remove bônus e agenda revisão em 24h)">🔑 Solução</button>
+            <button class="btn-scaffold btn-exec" id="btn-exec-solution" title="Antes de concluir digitando, roda em Modo Demo (0 XP). Após concluir, libera para revisão!">👁️ Demo (0 XP)</button>
+            <button class="btn-scaffold btn-why" id="btn-why" title="Armadilha típica da missão + explicação detalhada RHEL 10">⚠️ Armadilha &amp; Por quê?</button>
           </div>
           <div class="controls-right" id="man-chips"></div>
         </div>
 
-        <!-- Collapsible Hint / Solution / Why Drawers -->
-        <div class="drawer drawer-hint hidden" id="drawer-hint"></div>
+        <!-- Collapsible Drawers -->
+        <div class="drawer drawer-hint hidden" id="drawer-hint-concept"></div>
+        <div class="drawer drawer-hint2 hidden" id="drawer-hint-cmds"></div>
         <div class="drawer drawer-solution hidden" id="drawer-solution"></div>
         <div class="drawer drawer-why hidden" id="drawer-why"></div>
 
-        <!-- LIVE SUB-STEP CHECKLIST (Dopamine Per-Step!) -->
+        <!-- Block 6: LIVE 3-PHASE CHECKLIST (OBSERVAR → AGIR → PROVAR) -->
         <div class="steps-checklist" id="steps-checklist"></div>
       </div>
 
@@ -193,7 +217,7 @@
             <span class="dot amber"></span>
             <span class="dot green"></span>
           </div>
-          <div class="term-title" id="term-title">root@node2:~ (RHEL 10)</div>
+          <div class="term-title" id="term-title">root@node1:~ (RHEL 10)</div>
           <div class="term-tools">
             <button class="term-tool-btn reboot-btn" id="btn-reboot-vm" title="Reinicia a VM simulada e valida persistência pós-reboot!">
               ⚡ Reboot VM
@@ -209,7 +233,7 @@
 
         <!-- Terminal Input Line -->
         <div class="terminal-input-bar">
-          <span class="term-prompt" id="term-prompt">[root@node2 ~]#</span>
+          <span class="term-prompt" id="term-prompt">[root@node1 ~]#</span>
           <input
             type="text"
             id="term-input"
@@ -236,16 +260,20 @@
         </div>
       </div>
 
-      <!-- MISSION COMPLETE BANNER -->
+      <!-- Block 10: MISSION COMPLETE BANNER (Golden Rule + Transfer + Linked Bug Hunt!) -->
       <div class="complete-banner hidden" id="complete-banner">
         <div class="complete-info">
           <span class="complete-ico" id="complete-ico">🎉</span>
           <div>
             <div class="complete-headline" id="complete-headline">Missão concluída!</div>
-            <div class="complete-sub" id="complete-sub">+120 XP • Sem Spotter Bônus!</div>
+            <div class="complete-sub" id="complete-sub">+120 XP • Sem Spotter!</div>
+            <div class="complete-golden" id="complete-golden"></div>
           </div>
         </div>
-        <button class="btn-next-cta" id="btn-banner-next">Próxima Missão <kbd>N</kbd> ➔</button>
+        <div class="complete-actions">
+          <button class="btn-bug-cta hidden" id="btn-banner-bug">🔍 Caçar o Bug desta Missão</button>
+          <button class="btn-next-cta" id="btn-banner-next">Próxima <kbd>N</kbd> ➔</button>
+        </div>
       </div>
     </section>
 
@@ -262,26 +290,31 @@
   </main>
 
   <!-- =========================================================
-       VIEW 2: SPRINT / REFLEXO (FLASH DRILLS CRONOMETRADOS)
+       VIEW 2: SPRINT / REFLEXO (4 FORMATOS · 20s / 45s · SRS)
        ========================================================= -->
   <main id="view-sprint" class="view-container sprint-view">
     <div class="arena-container">
       <div class="arena-header">
         <div>
-          <span class="arena-kicker">⚡ MODO DOPAMINA · REFLEXO DE PLANTÃO &amp; PROVA</span>
+          <span class="arena-kicker">⚡ REVISÃO ATIVA · 4 FORMATOS · TEMPO ADAPTADO (20s / 45s)</span>
           <h2>Sprint de Reflexo Linux</h2>
-          <p>Responda cenários reais de produção e RHCSA V10 sob pressão. Sequências sem erro ativam <strong>FEVER MODE (x3 XP)</strong>!</p>
+          <p><strong>Acerto antes de velocidade:</strong> Fever Mode (x3 XP) ativa por <strong>sequência de acertos</strong>, e cartas erradas voltam no fim da sessão!</p>
+        </div>
+        <div class="sprint-mode-toggle">
+          <button class="filter-chip active" id="btn-sprint-only-done" title="Evita chutes: treina só o que você já concluiu no Terminal Lab">🎯 Só missões concluídas</button>
+          <button class="filter-chip" id="btn-sprint-all-open" title="Libera todas as cartas da trilha para revisão geral">🔓 Modo Livre (Todas)</button>
         </div>
         <div class="sprint-filter-row" id="sprint-filters">
-          <button class="filter-chip active" data-filter="all">🔥 Tudo (50)</button>
-          <button class="filter-chip" data-filter="storage">💾 Storage &amp; Snapshots</button>
-          <button class="filter-chip" data-filter="perf">📈 Load &amp; Boot</button>
-          <button class="filter-chip" data-filter="scripts">🤖 Scripts &amp; Timers</button>
-          <button class="filter-chip" data-filter="jboss">☕ JBoss &amp; SELinux</button>
-          <button class="filter-chip" data-filter="users">👥 Users &amp; Flatpak</button>
-          <button class="filter-chip" data-filter="rhel">🎩 RHEL, RPM &amp; Core</button>
-          <button class="filter-chip" data-filter="files">🧰 Arquivos &amp; Texto</button>
-          <button class="filter-chip" data-filter="net">🌐 Rede, DNS &amp; HW</button>
+          <button class="filter-chip active" data-filter="all">🔥 Todas as Etapas</button>
+          <button class="filter-chip" data-filter="stage1">🐚 E1 Shell</button>
+          <button class="filter-chip" data-filter="stage2">👥 E2 Users</button>
+          <button class="filter-chip" data-filter="stage3">📦 E3 RPM/DNF</button>
+          <button class="filter-chip" data-filter="stage4">⚙️ E4 Serviços</button>
+          <button class="filter-chip" data-filter="stage5">💾 E5 Storage</button>
+          <button class="filter-chip" data-filter="stage6">🚀 E6 Boot</button>
+          <button class="filter-chip" data-filter="stage7">🌐 E7 Rede</button>
+          <button class="filter-chip" data-filter="stage8">🛡️ E8 SELinux</button>
+          <button class="filter-chip" data-filter="stage9">🩺 E9 Diagnóstico</button>
         </div>
       </div>
 
@@ -291,19 +324,29 @@
   </main>
 
   <!-- =========================================================
-       VIEW 3: CAÇA AO BUG (CODE REVIEW & PEGADINHAS DOS PDFs)
+       VIEW 3: CAÇA AO BUG (ETIQUETAS POR TIPO DE ERRO + IMPACTO)
        ========================================================= -->
   <main id="view-bughunt" class="view-container bughunt-view">
     <div class="arena-container">
       <div class="arena-header">
         <div>
-          <span class="arena-kicker">🔍 MALÍCIA DE SÊNIOR · ERROS REAIS DE PRODUÇÃO &amp; PDFs</span>
-          <h2>Caça ao Bug</h2>
-          <p>Encontre a linha que vai <strong>derrubar a produção ou zerar a questão após o reboot</strong>. Inclui todas as pegadinhas corrigidas dos simulados RHCSA V10.</p>
+          <span class="arena-kicker">🔍 PRINCÍPIO 7 · ERRAR DE PROPÓSITO ANTES DA PRODUÇÃO</span>
+          <h2>Caça ao Bug (24 Armadilhas Reais)</h2>
+          <p>Reconheça erros de <strong>Ordem</strong>, <strong>Persistência</strong>, <strong>Segurança</strong>, <strong>Destrutivo</strong>, <strong>Sintaxe</strong> e <strong>Distro RHEL</strong> — cada caso ligado à sua missão.</p>
         </div>
         <div class="bughunt-stats">
           <span class="stat-pill" id="bughunt-progress">0 / 24 resolvidos</span>
         </div>
+      </div>
+
+      <div class="sprint-filter-row" id="bug-type-filters" style="margin-bottom:12px;">
+        <button class="filter-chip active" data-btype="all">🔥 Todos (24)</button>
+        <button class="filter-chip" data-btype="Persistência">⚡ Persistência</button>
+        <button class="filter-chip" data-btype="Destrutivo">💀 Destrutivo</button>
+        <button class="filter-chip" data-btype="Segurança">🛡️ Segurança</button>
+        <button class="filter-chip" data-btype="Sintaxe">✏️ Sintaxe</button>
+        <button class="filter-chip" data-btype="Ordem">🔢 Ordem</button>
+        <button class="filter-chip" data-btype="Distro RHEL">🎩 Distro RHEL</button>
       </div>
 
       <div class="bughunt-layout">
@@ -314,20 +357,36 @@
   </main>
 
   <!-- =========================================================
-       VIEW 4: COLA DE GUERRA & RADAR RHCSA
+       VIEW 4: COLA DE GUERRA, RADAR 4 ESTADOS & CADERNO DE ERROS
        ========================================================= -->
   <main id="view-cheatsheet" class="view-container cheatsheet-view">
     <div class="arena-container wide">
       <div class="arena-header">
         <div>
-          <span class="arena-kicker">📖 REFERÊNCIA RÁPIDA DE BOLSO · ZERO ENROLAÇÃO</span>
-          <h2>Cola de Guerra — Produção + RHCSA V10</h2>
-          <p>Rituais de persistência, protocolo pré-restart de JBoss, triage de 30s de Load Average, correções dos PDFs e seu radar de aprovação.</p>
+          <span class="arena-kicker">📖 RADAR RHCSA (0–300 EXPLICADO) · CADERNO DE ERROS · BIBLIOTECA RHEL 10</span>
+          <h2>Cola de Guerra &amp; Radar de Fixação</h2>
+          <p>A nota <strong>0 a 300</strong> mede <strong>objetivos fixados</strong> (Não visto → Com ajuda → Sem ajuda → Fixado após 3 revisões). Cada cola libera após sua etapa — ou use o botão de consulta de plantão.</p>
         </div>
       </div>
       <div id="cheatsheet-content" class="cheatsheet-grid"></div>
     </div>
   </main>
+
+  <!-- =========================================================
+       MODAL: ETAPA 0 OPCIONAL — TESTE DE NÍVEL (10 PERGUNTAS)
+       ========================================================= -->
+  <div class="modal-backdrop hidden" id="placement-modal" role="dialog" aria-modal="true">
+    <div class="badges-window placement-window">
+      <div class="badges-header">
+        <div>
+          <h3>🧭 Etapa 0 (Opcional) · Teste Rápido de Nível RHEL 10</h3>
+          <p>10 perguntas curtas (1 min) para te colocar na etapa certa da trilha — todas as etapas anteriores ficam abertas como revisão!</p>
+        </div>
+        <button class="btn-nav" id="btn-skip-placement">Pular (Começar Etapa 1)</button>
+      </div>
+      <div class="badges-content" id="placement-content"></div>
+    </div>
+  </div>
 
   <!-- =========================================================
        MODAL: EDITOR INTERATIVO (VIM / NANO SIMULADO)
@@ -340,14 +399,14 @@
           <span class="editor-filepath" id="editor-filepath">/etc/fstab</span>
         </div>
         <div class="editor-actions">
-          <button class="btn-editor-helper" id="btn-editor-template" title="Inserir sugestão/snippet de referência">✨ Inserir Template</button>
+          <button class="btn-editor-helper" id="btn-editor-template" title="Inserir snippet de referência">✨ Inserir Template</button>
           <button class="btn-editor-save" id="btn-editor-save">💾 Salvar &amp; Sair (:wq / Ctrl+S)</button>
           <button class="btn-editor-cancel" id="btn-editor-cancel">✖ Sair sem salvar (:q!)</button>
         </div>
       </div>
       <textarea id="editor-textarea" class="editor-textarea" spellcheck="false"></textarea>
       <div class="editor-footer">
-        <span id="editor-status">-- INSERT --  (Dica: edite o arquivo e pressione Ctrl+S ou clique em Salvar &amp; Sair)</span>
+        <span id="editor-status">-- INSERT --  (Edite o arquivo e pressione Ctrl+S ou digite :wq ao lado)</span>
         <div class="vim-cmd-wrap">
           <input type="text" id="vim-cmd-input" class="vim-cmd-input" placeholder=":wq ou :q!" />
         </div>
@@ -356,7 +415,7 @@
   </div>
 
   <!-- =========================================================
-       MODAL: GRUB BOOTLOADER INTERATIVO (Q15 RESET ROOT)
+       MODAL: GRUB BOOTLOADER INTERATIVO (ETAPA 6 — rd.break OFICIAL)
        ========================================================= -->
   <div class="modal-backdrop hidden" id="grub-modal" role="dialog" aria-modal="true">
     <div class="grub-window">
@@ -373,7 +432,7 @@
         </div>
       </div>
       <div id="grub-screen-edit" class="grub-body hidden">
-        <p class="grub-hint">Localize a linha <code>linux</code> e adicione <code>rw init=/bin/bash</code> (ou <code>rd.break</code>) ao final — removendo <code>ro</code> se usar <code>rw init=/bin/bash</code>.</p>
+        <p class="grub-hint"><strong>Caminho Oficial Red Hat:</strong> adicione <code>rd.break</code> ao final da linha <code>linux</code> (também aceitamos o atalho trocando <code>ro</code> por <code>rw init=/bin/bash</code>).</p>
         <pre class="grub-static">load_video
 set gfx_payload=keep
 insmod gzio</pre>
@@ -389,14 +448,14 @@ insmod gzio</pre>
   </div>
 
   <!-- =========================================================
-       MODAL: CONQUISTAS & PERFIL DO ATLETA LINUX
+       MODAL: CONQUISTAS, CADERNO DE ERROS & REVISÕES SRS
        ========================================================= -->
   <div class="modal-backdrop hidden" id="badges-modal" role="dialog" aria-modal="true">
     <div class="badges-window">
       <div class="badges-header">
         <div>
-          <h3>🏆 Sala de Troféus &amp; Radar RHCSA V10</h3>
-          <p id="badges-summary">Desbloqueie medalhas dominando Produção + RHCSA sem depender de spotter.</p>
+          <h3>🏆 Sala de Troféus, Caderno de Erros &amp; Radar RHCSA V10</h3>
+          <p id="badges-summary">Acompanhe conquistas, objetivos fixados e seus erros recorrentes.</p>
         </div>
         <button class="icon-btn" id="btn-close-badges">✖</button>
       </div>
@@ -404,11 +463,12 @@ insmod gzio</pre>
     </div>
   </div>
 
-  <!-- Scripts (ordered cleanly, works on file://, localhost, and Vercel!) -->
+  <!-- Scripts (ordered cleanly, zero build step — works on file://, localhost, and Vercel!) -->
   <script defer src="js/sound-fx.js"></script>
   <script defer src="js/state.js"></script>
   <script defer src="js/man-pages.js"></script>
-  <script defer src="js/lessons-data.js"></script>
+  <script defer src="js/lessons-part1.js"></script>
+  <script defer src="js/lessons-part2.js"></script>
   <script defer src="js/drills-data.js"></script>
   <script defer src="js/system-sim.js"></script>
   <script defer src="js/inspector-ui.js"></script>
