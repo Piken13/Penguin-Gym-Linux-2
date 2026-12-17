@@ -248,7 +248,7 @@ window.PG2.LESSONS_PART1 = [
       { id: 'obs', phase: 'observe', label: 'Inspecionar /tmp/app.conf original', failHint: 'Leia /tmp/app.conf com cat.', check: (s) => s.cmdMatched(/^cat\s+\/tmp\/app\.conf/) },
       { id: 'dry', phase: 'observe', label: 'Testar expressão sed sem -i (dry-run na tela)', failHint: "Rode sed '/^[[:space:]]*#/d' /tmp/app.conf sem -i primeiro.", check: (s) => s.cmdMatched(/^sed\s+(?!-i)/) },
       { id: 'bak', phase: 'act', label: 'Aplicar com backup (-i.bak) preservando comentário inline', failHint: "Use sed -i.bak '/^[[:space:]]*#/d' /tmp/app.conf.", check: (s) => s.flags.sedBackupDone && (s.files['/tmp/app.conf'] || '').includes('port=8080') && !(s.files['/tmp/app.conf'] || '').includes('# Configuracao') },
-      { id: 'ver', phase: 'verify', label: 'Provar que /tmp/app.conf.bak existe e o inline sobreviveu', failHint: 'Verifique /tmp/app.conf com cat após o sed -i.bak.', check: (s) => Boolean(s.files['/tmp/app.conf.bak']) && (s.files['/tmp/app.conf'] || '').includes('port=8080') },
+      { id: 'ver', phase: 'verify', label: 'Provar que /tmp/app.conf.bak existe e o inline sobreviveu', failHint: 'Verifique /tmp/app.conf com cat após o sed -i.bak.', check: (s) => s.flags.sedBackupDone && Boolean(s.files['/tmp/app.conf.bak']) && !(s.files['/tmp/app.conf'] || '').includes('# Configuracao') && (s.files['/tmp/app.conf'] || '').includes('port=8080 # comentario inline valido') && s.cmdHistory.filter((c) => /^cat\s+\/tmp\/app\.conf/.test(c)).length >= 2 },
     ],
   },
 

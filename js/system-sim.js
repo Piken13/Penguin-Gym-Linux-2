@@ -796,23 +796,59 @@ window.PG2 = window.PG2 || {};
       }
 
       // ---- SED -i.bak & ANCHORED COMMENT STRIPPING ----
-      if (/^sed\s+-i\.bak\s+/.test(cmd)) {
-        const fileM = cmd.match(/(\S+)$/);
-        const path = fileM ? fileM[1] : '';
-        if (!this.files[path]) return { out: `sed: can't read ${path}: No such file or directory`, tone: 'err' };
-        this.files[path + '.bak'] = this.files[path];
-        this.flags.sedBackupDone = true;
-        if (/\[?:space:\]?\*#|^\s*['"]\/\^/.test(cmd) && /\/d/.test(cmd)) {
-          this.files[path] = this.files[path]
-            .split('\n')
-            .filter((l) => !/^\s*#/.test(l) && l.trim() !== '')
-            .join('\n') + '\n';
-          return { out: `Backup salvo em ${path}.bak e linhas comentadas (^# com espaços opcionais) removidas preservando comentários inline!`, tone: 'ok' };
-        }
-        const subM = cmd.match(/s\/([^/]+)\/([^/]*)\/g?/);
-        if (subM) {
-          this.files[path] = this.files[path].replace(new RegExp(subM[1], 'gm'), subM[2]);
-          return { out: `Backup salvo em ${path}.bak e substituição aplicada em ${path}.`, tone: 'ok' };
+      if (/^sed\s+-i(?:\.(\S+))?\s+/.test(cmd)) {
+        const iMatch = cmd.match(/^sed\s+-i(?:\.(\S+))?\s+(?:-e\s+)?(.+)\s+(\S+)$/);
+        if (iMatch) {
+          const bakExt = iMatch[1];
+          const expr = iMatch[2].trim().replace(/^["']|["']$/g, '');
+          const path = iMatch[3];
+          if ((this.fileAttrs[path] || '').includes('i')) {
+            return { out: `sed: não foi possível alterar ${path}: Operation not permitted (arquivo imutável +i! Use chattr -i).`, tone: 'err' };
+          }
+          if (!this.files[path]) return { out: `sed: can't read ${path}: No such file or directory`, tone: 'err' };
+
+          if (bakExt) {
+            this.files[`${path}.${bakExt}`] = this.files[path];
+            if (bakExt === 'bak') this.flags.sedBackupDone = true;
+          }
+
+          const anchoredDel = /^\/\^(?:\[\[:space:\]\]|\\s)?\*?#\/d$/.test(expr);
+          const unanchoredDel = /^\/#\/d$/.test(expr);
+          const subM = expr.match(/^s\/([^/]+)\/([^/]*)\/(g?)$/);
+
+          if (anchoredDel) {
+            this.files[path] = this.files[path]
+              .split('\n')
+              .filter((l) => !/^\s*#/.test(l) && l.trim() !== '')
+              .join('\n') + '\n';
+            this.onFileWritten(path);
+            return {
+              out: `${bakExt ? `Backup salvo em ${path}.${bakExt} e ` : ''}linhas comentadas (^# com espaços opcionais) removidas de ${path} preservando comentários inline!`,
+              tone: 'ok',
+            };
+          }
+          if (unanchoredDel) {
+            this.files[path] = this.files[path]
+              .split('\n')
+              .filter((l) => !l.includes('#') && l.trim() !== '')
+              .join('\n') + '\n';
+            this.onFileWritten(path);
+            this.logErr('sed-unanchored-comment', 'Sintaxe', 'Usou sed /#/d sem âncora ^, apagando linhas com comentário inline!', 'Sempre ancore no início da linha com ^[[:space:]]*# ao remover linhas comentadas.');
+            return {
+              out: `⚠️ CUIDADO! A regex '/#/d' sem âncora ^ apagou também linhas válidas que tinham comentário inline! Use '/^[[:space:]]*#/d'${bakExt ? ` (restaure de ${path}.${bakExt})` : ''}.`,
+              tone: 'warn',
+            };
+          }
+          if (subM) {
+            this.files[path] = this.files[path].replace(new RegExp(subM[1], subM[3] ? 'gm' : 'm'), subM[2]);
+            this.onFileWritten(path);
+            return { out: `${bakExt ? `Backup salvo em ${path}.${bakExt} e ` : ''}arquivo ${path} atualizado via sed.`, tone: 'ok' };
+          }
+          if (/^\/\^\$\/d$/.test(expr)) {
+            this.files[path] = this.files[path].split('\n').filter((l) => l.trim() !== '').join('\n') + '\n';
+            this.onFileWritten(path);
+            return { out: `${bakExt ? `Backup salvo em ${path}.${bakExt} e ` : ''}linhas em branco removidas de ${path}.`, tone: 'ok' };
+          }
         }
       }
 
@@ -924,19 +960,6 @@ window.PG2 = window.PG2 || {};
         return { out: `Gravado em ${path}.`, tone: 'ok' };
       }
 
-      // ---- SED -i ----
-      if (/^sed\s+-i\s+["']s\/([^/]+)\/([^/]*)\/g?["']\s+(\S+)/.test(cmd)) {
-        const m = cmd.match(/^sed\s+-i\s+["']s\/([^/]+)\/([^/]*)\/g?["']\s+(\S+)/);
-        const pattern = m[1], repl = m[2], path = m[3];
-        if ((this.fileAttrs[path] || '').includes('i')) {
-          return { out: `sed: não foi possível alterar ${path}: Operation not permitted (arquivo imutável +i! Use chattr -i).`, tone: 'err' };
-        }
-        if (!this.files[path]) return { out: `sed: não foi possível ler ${path}: Arquivo ou diretório inexistente`, tone: 'err' };
-        this.files[path] = this.files[path].replace(new RegExp(pattern, 'gm'), repl);
-        this.onFileWritten(path);
-        return { out: `Arquivo ${path} atualizado via sed.`, tone: 'ok' };
-      }
-
       // ---- SED STREAM FILTER (+ optional | tee <file>) ----
       if (/^sed\s+/.test(cmd)) {
         const teeM = cmd.match(/\|\s*tee\s+(?:-a\s+)?(\S+)/);
@@ -954,7 +977,11 @@ window.PG2 = window.PG2 || {};
           lines = lines.filter((l) => rx.test(l));
         } else {
           if (/1d/.test(beforePipe)) lines = lines.slice(1);
-          if (/#\/d/.test(beforePipe)) lines = lines.filter((l) => !/^\s*#/.test(l));
+          if (/\/\^(?:\[\[:space:\]\]|\\s)?\*?#\/d/.test(beforePipe)) {
+            lines = lines.filter((l) => !/^\s*#/.test(l));
+          } else if (/\/#\/d/.test(beforePipe)) {
+            lines = lines.filter((l) => !l.includes('#'));
+          }
           if (/\^\$\/d/.test(beforePipe)) lines = lines.filter((l) => l.trim().length > 0);
         }
         const subM = beforePipe.match(/s\/([^/]+)\/([^/]*)\/g?/);
