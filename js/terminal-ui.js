@@ -131,14 +131,18 @@ window.PG2 = window.PG2 || {};
     }
   }
 
+  let vimFrozen = false;
+
   /* ---- Interactive Editor Modal (VIM / NANO / CRONTAB) ---- */
   function openEditor(editorName, filepath) {
     activeEditorPath = filepath;
+    vimFrozen = false;
     const modal = document.getElementById('editor-modal');
     const badge = document.getElementById('editor-mode-badge');
     const fp = document.getElementById('editor-filepath');
     const ta = document.getElementById('editor-textarea');
     const cmdIn = document.getElementById('vim-cmd-input');
+    const statusEl = document.getElementById('editor-status');
 
     badge.textContent = editorName;
     fp.textContent = filepath;
@@ -151,6 +155,10 @@ window.PG2 = window.PG2 || {};
     }
     ta.value = initial;
     cmdIn.value = '';
+    if (statusEl) {
+      statusEl.style.color = '';
+      statusEl.textContent = '-- INSERT --  (Esc → digite :wq e Enter para salvar · :q! para abortar)';
+    }
     modal.classList.remove('hidden');
     ta.focus();
   }
@@ -317,26 +325,102 @@ window.PG2 = window.PG2 || {};
         ta.value = tpl;
       } else if (activeEditorPath === '/etc/fstab' && simRef) {
         const lid = simRef.lesson?.id || '';
-        const extra = lid === 'e5-swap'
-          ? '\nUUID=9f8e-swap-sdb1  none  swap  defaults  0 0\n'
-          : lid === 'e5-part-fstab'
-          ? '\nUUID=8a1c-xfs-sdb1  /mnt/dados  xfs  defaults  0 0\n'
-          : '\nUUID=c4d5-lvqa-0060  /mnt/qa  ext4  defaults  0 0\n';
+        const extra = lid === 'M43'
+          ? '\nUUID=swap-vdb2-0055  none  swap  defaults  0 0\n'
+          : lid === 'M42'
+          ? '\nUUID=gpt-1-xfs  /mnt/dados  xfs  defaults  0 0\n'
+          : '\n/dev/qavg/qalv  /mnt/qa  ext4  defaults  0 0\n';
         ta.value = ta.value.trimEnd() + extra;
       }
       ta.focus();
     });
     document.getElementById('editor-textarea')?.addEventListener('keydown', (e) => {
+      const statusEl = document.getElementById('editor-status');
+      const cmdIn = document.getElementById('vim-cmd-input');
+
       if (e.ctrlKey && e.key.toLowerCase() === 's') {
         e.preventDefault();
-        saveEditor();
+        vimFrozen = true;
+        if (window.PG2.SoundFX) window.PG2.SoundFX.error();
+        if (window.PG2.State && window.PG2.State.recordError) {
+          window.PG2.State.recordError(
+            'vim-ctrl-s',
+            'Sintaxe',
+            'Pressionou Ctrl+S tentando salvar no Vim (no Linux isso trava o terminal com XOFF!)',
+            'No Vim real, Ctrl+S congela o terminal (Ctrl+Q destrava). Para salvar e sair use sempre Esc → :wq + Enter.'
+          );
+        }
+        if (statusEl) {
+          statusEl.style.color = '#fca5a5';
+          statusEl.textContent = '⚠️ XOFF! Ctrl+S NÃO salva no Vim (congela o terminal real!). Aperte Ctrl+Q para destravar e use Esc → :wq!';
+        }
+        return;
+      }
+
+      if (e.ctrlKey && e.key.toLowerCase() === 'q' && vimFrozen) {
+        e.preventDefault();
+        vimFrozen = false;
+        if (statusEl) {
+          statusEl.style.color = '#86efac';
+          statusEl.textContent = '✅ Terminal destravado com Ctrl+Q (XON)! Agora pressione Esc e digite :wq + Enter.';
+        }
+        return;
+      }
+
+      if (vimFrozen) {
+        e.preventDefault();
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        if (statusEl) {
+          statusEl.style.color = '#93c5fd';
+          statusEl.textContent = '-- NORMAL --  Digite :wq (salvar e sair), :x ou :q! (abortar) e pressione Enter';
+        }
+        if (cmdIn) {
+          cmdIn.value = ':';
+          cmdIn.focus();
+          cmdIn.setSelectionRange(1, 1);
+        }
       }
     });
     document.getElementById('vim-cmd-input')?.addEventListener('keydown', (e) => {
+      const statusEl = document.getElementById('editor-status');
+      const ta = document.getElementById('editor-textarea');
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        e.target.value = '';
+        if (statusEl) {
+          statusEl.style.color = '';
+          statusEl.textContent = '-- INSERT --  (Esc → digite :wq e Enter para salvar · :q! para abortar)';
+        }
+        ta?.focus();
+        return;
+      }
       if (e.key === 'Enter') {
+        e.preventDefault();
         const v = e.target.value.trim();
-        if (v === ':wq' || v === ':x' || v === ':w') saveEditor();
-        else if (v === ':q!' || v === ':q') closeEditor();
+        if (v === ':wq' || v === ':wq!' || v === ':x') {
+          saveEditor();
+        } else if (v === ':w') {
+          if (activeEditorPath && simRef) {
+            simRef.saveEditorContent(activeEditorPath, ta.value);
+            e.target.value = '';
+            if (statusEl) {
+              statusEl.style.color = '#86efac';
+              statusEl.textContent = `"${activeEditorPath}" gravado (:w). Digite :q para sair ou Esc para continuar editando.`;
+            }
+          }
+        } else if (v === ':q!' || v === ':q') {
+          closeEditor();
+        } else {
+          if (window.PG2.SoundFX) window.PG2.SoundFX.error();
+          if (statusEl) {
+            statusEl.style.color = '#fca5a5';
+            statusEl.textContent = `E492: Not an editor command: ${v}  (use :wq, :x, :w ou :q!)`;
+          }
+        }
       }
     });
 
