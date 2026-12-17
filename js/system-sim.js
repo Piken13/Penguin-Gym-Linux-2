@@ -49,6 +49,9 @@ window.PG2 = window.PG2 || {};
         '/etc/os-release': 'NAME="Red Hat Enterprise Linux"\nVERSION="10.0 (Coughlan)"\nID="rhel"\nVERSION_ID="10.0"\nPLATFORM_ID="platform:el10"\nPRETTY_NAME="Red Hat Enterprise Linux 10.0 (Coughlan)"\n',
         '/etc/hosts': '127.0.0.1   localhost localhost.localdomain\n10.129.203.120 node1.lab.example.com node1\n',
         '/etc/fstab': baseFstab.join('\n') + '\n',
+        '/etc/shells': '/bin/sh\n/bin/bash\n/usr/bin/sh\n/usr/bin/bash\n/sbin/nologin\n/usr/sbin/nologin\n',
+        '/etc/selinux/config': '# This file controls the state of SELinux on the system.\nSELINUX=enforcing\nSELINUXTYPE=targeted\n',
+        '/etc/systemd/journald.conf': '[Journal]\n#Storage=auto\n#SystemMaxUse=\n',
         '/etc/auto.master': '# /etc/auto.master — mapa mestre autofs\n/misc   /etc/auto.misc\n+dir:/etc/auto.master.d\n',
         '/etc/chrony.conf': 'pool 2.rhel.pool.ntp.org iburst\ndriftfile /var/lib/chrony/drift\n',
         '/etc/cron.deny': '',
@@ -101,17 +104,33 @@ window.PG2 = window.PG2 || {};
 
       // SELinux, Firewall, Network, Packages
       this.selinuxMode = sc.selinuxMode || 'Enforcing';
+      this.selinuxConfigMode = sc.selinuxConfigMode || 'enforcing';
       this.selinuxHttpPorts = sc.selinuxHttpPorts ? [...sc.selinuxHttpPorts] : [80, 443, 8008, 8080];
+      this.selinuxBooleans = Object.assign({
+        httpd_can_network_connect: false,
+        httpd_enable_homedirs: false,
+        httpd_use_nfs: false,
+      }, sc.selinuxBooleans || {});
+      this.selinuxFcontexts = Object.assign({}, sc.selinuxFcontexts || {});
       this.firewallPorts = sc.firewallPorts ? [...sc.firewallPorts] : ['22/tcp'];
       this.htmlContextBroken = !!sc.htmlContextBroken;
-      this.network = sc.network || {
+      this.journalPersistent = !!sc.journalPersistent;
+      this.nfsMounts = sc.nfsMounts ? [...sc.nfsMounts] : [];
+      this.vfatMounts = sc.vfatMounts ? [...sc.vfatMounts] : [];
+      this.fstabBroken = !!sc.fstabBroken;
+      this.procNice = Object.assign({ 4821: 0, 5120: 0 }, sc.procNice || {});
+      this.network = Object.assign({
+        iface: 'ens192',
         ip: this.host === 'node2' ? '10.129.203.121/24' : '10.129.203.120/24',
         gw: '10.129.203.112',
+        ipv6: this.host === 'node2' ? 'fd00:10:129::121/64' : 'fd00:10:129::120/64',
+        gw6: 'fd00:10:129::1',
         dns: '10.129.203.112',
         search: 'lab.example.com',
         method: 'manual',
+        method6: 'manual',
         autoconnect: true,
-      };
+      }, sc.network || {});
       this.reposReady = sc.reposReady !== undefined ? sc.reposReady : true;
       this.packagesInstalled = sc.packagesInstalled ? [...sc.packagesInstalled] : ['chrony', 'cronie', 'tuned', 'httpd'];
       this.tunedProfile = sc.tunedProfile || 'virtual-guest';
@@ -179,6 +198,20 @@ window.PG2 = window.PG2 || {};
         sshCopyIdDone: false,
         sysrootReady: false,
         johnCreatedUmaskTest: false,
+        usedEditor: {},
+        usedPermissiveDiag: false,
+        selinuxBoolPersisted: {},
+        mountATested: false,
+        logrotateDryRun: false,
+        udevSettled: false,
+        ddLabDone: false,
+        sedBackupDone: false,
+        findPrintSimulated: false,
+        fuserChecked: false,
+        nfsMountedOnce: false,
+        vfatMountedOnce: false,
+        journalRestarted: false,
+        sysctlApplied: false,
       };
     }
 
@@ -476,6 +509,15 @@ window.PG2 = window.PG2 || {};
         };
       }
 
+      // ---- SAFETY GUARD: BLOCK DESTRUCTIVE TARGETS ON SYSTEM DISK / ROOT ----
+      if (/^(dd\s+.*of=\/dev\/(sda|vda|nvme0n1)|(?:mkfs\.\w+|fdisk|parted|wipefs)\s+\/dev\/(sda|vda)\b|rm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+\/(\s*$|etc\b|var\b|usr\b|boot\b))/.test(cmd)) {
+        this.logErr('destructive-host-target', 'Destrutivo', `Comando destrutivo bloqueado contra disco/diretório crítico: "${cmd}"`, 'Em laboratório e produção, restrinja dd/mkfs/parted/rm exclusivamente a discos ou diretórios descartáveis (/dev/vdb, /dev/sdb, /tmp/lab).');
+        return {
+          out: `🛑 BLOQUEIO DE SEGURANÇA DO SANDBOX!\nO alvo especificado pertence ao disco do SO ou diretório crítico do sistema.\nUse apenas dispositivos descartáveis do cenário (ex: /dev/sdb, /dev/vdb, /tmp/lab.img).`,
+          tone: 'err',
+        };
+      }
+
       // ---- GENERIC --help SUPPORT ----
       if (/\s--help\b/.test(cmd)) {
         const base = cmd.split(/\s+/)[0];
@@ -484,6 +526,294 @@ window.PG2 = window.PG2 || {};
           out: page ? `Uso rápido (${base} --help):\n${page}` : `Usage: ${base} [OPTION]... [FILE]...\nAjuda resumida exibida via --help (RHEL 10). Para detalhes completos, use 'man ${base}'.`,
           tone: 'info',
         };
+      }
+
+      // ---- INFO & /usr/share/doc ----
+      if (/^info\s+(\S+)/.test(cmd)) {
+        const topic = cmd.match(/^info\s+(\S+)/)[1];
+        return {
+          out: `File: ${topic}.info,  Node: Top  (Documentação local GNU Info — RHEL 10)\nUse 'man ${topic}' ou explore exemplos em /usr/share/doc/${topic}/.`,
+          tone: 'info',
+        };
+      }
+      if (/^ls\s+.*\/usr\/share\/doc/.test(cmd)) {
+        return {
+          out: 'chrony-4.5/  coreutils-9.5/  httpd-2.4.62/  lvm2-2.03/  openssh-9.9/  selinux-policy/  systemd-256/\nDica: leia READMEs e exemplos oficiais offline dentro de /usr/share/doc/.',
+          tone: 'out',
+        };
+      }
+
+      // ---- VISUDO -f (SAFE EDITOR + SYNTAX VALIDATION + 0440) ----
+      if (/^visudo\s+-f\s+(\S+)/.test(cmd)) {
+        const target = cmd.match(/^visudo\s+-f\s+(\S+)/)[1];
+        this.fileModes[target] = '0440';
+        return { action: 'open-editor', editor: 'VISUDO', filepath: target };
+      }
+
+      // ---- SAFE CRONTAB APPEND: (crontab -l; echo "...") | crontab - ----
+      if (/^\(\s*crontab\s+-l.*echo\s+(.+?)\s*\)\s*\|\s*crontab\s+(?:-u\s+(\S+)\s+)?-/.test(cmd)) {
+        const m = cmd.match(/echo\s+(.+?)\s*\)\s*\|\s*crontab\s+(?:-u\s+(\S+)\s+)?-/);
+        const line = m[1].replace(/^["']|["']$/g, '').trim();
+        const u = m[2] || this.currentUser;
+        const prev = (this.crontabs[u] || '').trimEnd();
+        this.crontabs[u] = (prev ? prev + '\n' : '') + line + '\n';
+        return { out: `✅ Crontab de '${u}' atualizado PRESERVANDO os jobs anteriores!`, tone: 'ok' };
+      }
+
+      // ---- NICE / RENICE / PS NI ----
+      if (/^nice\s+-n\s+(-?\d+)\s+(.+)/.test(cmd)) {
+        const m = cmd.match(/^nice\s+-n\s+(-?\d+)\s+(.+)/);
+        const ni = Math.max(-20, Math.min(19, parseInt(m[1], 10)));
+        const pid = 6100 + Object.keys(this.procNice).length;
+        this.procNice[pid] = ni;
+        this.bgJobs.push({ id: this.bgJobs.length + 1, pid, cmd: m[2].replace(/\s*&$/, ''), state: 'Running', nohup: false, nice: ni });
+        return { out: `[${this.bgJobs.length}] ${pid}  (iniciado com niceness NI=${ni}; não impõe teto rígido de CPU, apenas peso no agendador)`, tone: 'ok' };
+      }
+      if (/^renice\s+(?:-n\s+)?(-?\d+)\s+-p\s+(\d+)/.test(cmd)) {
+        const m = cmd.match(/^renice\s+(?:-n\s+)?(-?\d+)\s+-p\s+(\d+)/);
+        const ni = Math.max(-20, Math.min(19, parseInt(m[1], 10)));
+        const pid = parseInt(m[2], 10);
+        const old = this.procNice[pid] ?? 0;
+        this.procNice[pid] = ni;
+        return { out: `${pid} (process ID) old priority ${old}, new priority ${ni}`, tone: 'ok' };
+      }
+      if (/^ps\s+-eo\s+.*ni/.test(cmd)) {
+        const lines = ['  PID  NI PRI COMMAND'];
+        Object.entries(this.procNice).forEach(([pid, ni]) => {
+          lines.push(`${String(pid).padStart(5)} ${String(ni).padStart(3)} ${String(20 + ni).padStart(3)} worker-${pid}`);
+        });
+        return { out: lines.join('\n'), tone: 'out' };
+      }
+
+      // ---- PARTED (GPT CREATE / DELETE) & UDEVADM SETTLE ----
+      if (/^udevadm\s+settle\b/.test(cmd)) {
+        this.flags.udevSettled = true;
+        return { out: 'Eventos udev sincronizados com o kernel.', tone: 'ok' };
+      }
+      if (/^parted\s+(?:-s\s+)?(\/dev\/\S+)\s+(.+)/.test(cmd)) {
+        const m = cmd.match(/^parted\s+(?:-s\s+)?(\/dev\/\S+)\s+(.+)/);
+        const dev = m[1], sub = m[2].trim();
+        const disk = this.disks.find((d) => d.name === dev);
+        if (!disk) return { out: `Error: Could not stat device ${dev} - No such file or directory.`, tone: 'err' };
+        if (/^mklabel\s+gpt\b/.test(sub)) {
+          disk.table = 'GPT';
+          return { out: `Tabela de partições GPT criada em ${dev} (disco descartável de laboratório).`, tone: 'ok' };
+        }
+        if (/^mkpart\b/.test(sub)) {
+          if (disk.table !== 'GPT') disk.table = 'GPT';
+          const num = disk.parts.length + 1;
+          const pName = `${dev}${num}`;
+          const isVfat = /fat|vfat/i.test(sub);
+          const pType = isVfat ? 'Microsoft basic data' : 'Linux filesystem';
+          disk.parts.push({ name: pName, size: '500M', type: pType, fs: null, mount: null, uuid: `gpt-${num}-${Math.random().toString(16).slice(2, 6)}` });
+          return { out: `Partição GPT ${pName} criada em ${dev}. Execute 'udevadm settle' ou 'partprobe ${dev}'.`, tone: 'ok' };
+        }
+        if (/^rm\s+(\d+)/.test(sub)) {
+          const idx = parseInt(sub.match(/^rm\s+(\d+)/)[1], 10) - 1;
+          if (!disk.parts[idx]) return { out: `Error: Partition ${idx + 1} doesn't exist.`, tone: 'err' };
+          const removed = disk.parts.splice(idx, 1)[0];
+          return { out: `Partição ${removed.name} removida de ${dev}.`, tone: 'ok' };
+        }
+        if (/^print\b/.test(sub)) {
+          const rows = [`Model: Virtio Block Device (${dev}) · Partition Table: ${disk.table || 'gpt'}`];
+          disk.parts.forEach((p, i) => rows.push(` ${i + 1}   ${p.name}   ${p.size}   ${p.fs || 'unformatted'}   ${p.type}`));
+          return { out: rows.join('\n'), tone: 'out' };
+        }
+      }
+
+      // ---- MKFS.VFAT & VFAT MOUNT ----
+      if (/^mkfs\.vfat\s+(?:-[^\s]+\s+)*(\/dev\/\S+)/.test(cmd)) {
+        const dev = cmd.match(/(\/dev\/\S+)/)[1];
+        const part = this.getPart(dev);
+        if (!part) return { out: `mkfs.vfat: ${dev}: No such file or directory`, tone: 'err' };
+        part.fs = 'vfat';
+        if (!part.uuid) part.uuid = 'VFAT-4A2B';
+        return { out: `mkfs.fat 4.2 (RHEL 10)\nFilesystem VFAT criado em ${dev} (UUID=${part.uuid}).`, tone: 'ok' };
+      }
+
+      // ---- VGEXTEND (EXPAND FULL VG WITH NEW PV) ----
+      if (/^vgextend\s+(\S+)\s+(\/dev\/\S+)/.test(cmd)) {
+        const m = cmd.match(/^vgextend\s+(\S+)\s+(\/dev\/\S+)/);
+        const vgName = m[1], pvDev = m[2];
+        if (!this.vgs[vgName]) return { out: `Volume group "${vgName}" not found.`, tone: 'err' };
+        if (!this.pvs.includes(pvDev)) return { out: `Device ${pvDev} not initialized as PV. Run 'pvcreate ${pvDev}' first.`, tone: 'err' };
+        this.vgs[vgName].freeMb = (this.vgs[vgName].freeMb || 0) + 2048;
+        this.vgs[vgName].sizeMb = (this.vgs[vgName].sizeMb || 0) + 2048;
+        if (!this.vgs[vgName].pvs) this.vgs[vgName].pvs = [];
+        if (!this.vgs[vgName].pvs.includes(pvDev)) this.vgs[vgName].pvs.push(pvDev);
+        return { out: `Volume group "${vgName}" successfully extended (+2048M livres via ${pvDev}).`, tone: 'ok' };
+      }
+
+      // ---- SHOWMOUNT & MANUAL NFS MOUNT ----
+      if (/^showmount\s+-e\s+(\S+)/.test(cmd)) {
+        const srv = cmd.match(/^showmount\s+-e\s+(\S+)/)[1];
+        return { out: `Export list for ${srv}:\n/srv/nfs/shared 10.129.203.0/24\n/shares/remote  10.129.203.0/24`, tone: 'out' };
+      }
+      if (/^mount\s+(?:-t\s+nfs4?\s+)?(\S+:\S+)\s+(\S+)/.test(cmd)) {
+        const m = cmd.match(/^mount\s+(?:-t\s+nfs4?\s+)?(\S+:\S+)\s+(\S+)/);
+        const src = m[1], dest = m[2];
+        if (!this.nfsMounts.find((x) => x.dest === dest)) {
+          this.nfsMounts.push({ src, dest });
+        }
+        this.flags.nfsMountedOnce = true;
+        return { out: `Compartilhamento NFS ${src} montado em ${dest} (vers=4.2).`, tone: 'ok' };
+      }
+      if (/^mount\s+-t\s+vfat\s+(\/dev\/\S+)\s+(\S+)/.test(cmd)) {
+        const m = cmd.match(/^mount\s+-t\s+vfat\s+(\/dev\/\S+)\s+(\S+)/);
+        const dev = m[1], dest = m[2];
+        const part = this.getPart(dev);
+        if (!part || part.fs !== 'vfat') return { out: `mount: ${dest}: wrong fs type (formate ${dev} com mkfs.vfat primeiro).`, tone: 'err' };
+        part.mount = dest;
+        if (!this.vfatMounts.includes(dest)) this.vfatMounts.push(dest);
+        this.flags.vfatMountedOnce = true;
+        return { out: `Filesystem VFAT ${dev} montado em ${dest}.`, tone: 'ok' };
+      }
+
+      // ---- PERSISTENT JOURNAL (M31) & EMERGENCY JOURNALCTL -xb (M67) ----
+      if (/^mkdir\s+-p\s+\/var\/log\/journal/.test(cmd)) {
+        this.files['/var/log/journal/.dir'] = 'created';
+        return { out: 'Diretório /var/log/journal criado. Execute systemd-tmpfiles e reinicie systemd-journald.', tone: 'ok' };
+      }
+      if (/^systemd-tmpfiles\s+--create\s+--prefix\s+\/var\/log\/journal/.test(cmd)) {
+        this.journalPersistent = true;
+        return { out: 'Permissões e ACLs do grupo systemd-journal aplicadas em /var/log/journal.', tone: 'ok' };
+      }
+      if (/^systemctl\s+restart\s+systemd-journald/.test(cmd)) {
+        if (this.files['/var/log/journal/.dir'] || (this.files['/etc/systemd/journald.conf'] || '').includes('Storage=persistent')) {
+          this.journalPersistent = true;
+        }
+        this.flags.journalRestarted = true;
+        return { out: `systemd-journald reiniciado (${this.journalPersistent ? 'armazenamento PERSISTENTE em /var/log/journal ativo!' : 'atenção: Storage ainda volátil em /run/log/journal'}).`, tone: this.journalPersistent ? 'ok' : 'warn' };
+      }
+      if (/^journalctl\s+--disk-usage/.test(cmd)) {
+        return { out: this.journalPersistent ? 'Archived and active journals take up 16.0M in the file system (/var/log/journal — PERSISTENTE).' : 'Archived and active journals take up 8.0M in the file system (/run/log/journal — VOLÁTIL, some no reboot!).', tone: this.journalPersistent ? 'ok' : 'warn' };
+      }
+      if (/^journalctl\s+-xb\b/.test(cmd)) {
+        if (this.fstabBroken) {
+          return { out: 'Dec 17 10:01:02 node1 systemd[1]: Timed out waiting for device /dev/disk/by-uuid/DEAD-BEEF-9999.\nDec 17 10:01:02 node1 systemd[1]: Dependency failed for /mnt/quebrado.\nDec 17 10:01:02 node1 systemd[1]: Dependency failed for Local File Systems.\nDec 17 10:01:02 node1 systemd[1]: You are in emergency mode. Corrija /etc/fstab e teste com mount -a!', tone: 'err' };
+        }
+        return { out: 'Dec 17 10:02:11 node1 systemd[1]: Reached target Local File Systems.\nDec 17 10:02:14 node1 systemd[1]: Startup finished cleanly (0 falhas no boot atual).', tone: 'ok' };
+      }
+
+      // ---- SELINUX MODES (ENFORCING/PERMISSIVE), BOOLEANS, FCONTEXT & AUSEARCH ----
+      if (/^setenforce\s+(0|1|Permissive|Enforcing)$/i.test(cmd)) {
+        const val = cmd.split(/\s+/)[1].toLowerCase();
+        if (val === '0' || val === 'permissive') {
+          this.selinuxMode = 'Permissive';
+          this.flags.usedPermissiveDiag = true;
+          return { out: 'SELinux alterado TEMPORARIAMENTE para Permissive (apenas diagnóstico de AVC!). Lembre-se de corrigir a regra e voltar para Enforcing com setenforce 1.', tone: 'warn' };
+        }
+        this.selinuxMode = 'Enforcing';
+        return { out: 'SELinux retornado para Enforcing (proteção ativa!).', tone: 'ok' };
+      }
+      if (/^getsebool\s+/.test(cmd)) {
+        const arg = cmd.replace(/^getsebool\s+/, '').trim();
+        if (arg.startsWith('-a')) {
+          const filterM = arg.match(/\|\s*grep\s+(?:-i\s+)?(\S+)/);
+          const needle = filterM ? filterM[1].toLowerCase() : '';
+          const lines = Object.entries(this.selinuxBooleans)
+            .filter(([k]) => !needle || k.toLowerCase().includes(needle))
+            .map(([k, v]) => `${k} --> ${v ? 'on' : 'off'}`);
+          return { out: lines.join('\n') || '(nenhum boolean encontrado)', tone: 'out' };
+        }
+        const key = arg.split(/\s+/)[0];
+        if (key in this.selinuxBooleans) {
+          return { out: `${key} --> ${this.selinuxBooleans[key] ? 'on' : 'off'}`, tone: 'out' };
+        }
+        return { out: `Error getting active value for ${key}`, tone: 'err' };
+      }
+      if (/^setsebool\s+/.test(cmd)) {
+        const persist = /\s-P\b/.test(cmd);
+        const parts = cmd.replace(/^setsebool\s+(?:-P\s+)?/, '').trim().split(/\s+/);
+        const key = parts[0], val = parts[1];
+        if (!key || !/^(on|off|1|0)$/.test(val || '')) {
+          return { out: 'Uso: setsebool -P <boolean> <on|off>', tone: 'err' };
+        }
+        const on = val === 'on' || val === '1';
+        this.selinuxBooleans[key] = on;
+        if (persist) {
+          this.flags.selinuxBoolPersisted[key] = on;
+          return { out: `Boolean '${key}' definido como '${on ? 'on' : 'off'}' PERSISTENTEMENTE (-P).`, tone: 'ok' };
+        }
+        this.logErr('selinux-bool-volatile', 'Persistência', `Executou setsebool ${key} sem -P`, 'Sem a flag -P, a mudança do boolean SELinux some após o reboot!');
+        return { out: `⚠️ Boolean '${key}' definido como '${on ? 'on' : 'off'}' APENAS EM RUNTIME (sem -P — será perdido no reboot!).`, tone: 'warn' };
+      }
+      if (/^ausearch\s+-m\s+AVC/i.test(cmd)) {
+        return { out: `type=AVC msg=audit(1797533400.112:419): avc:  denied  { name_connect } for  pid=4912 comm="httpd" dest=8080 scontext=system_u:system_r:httpd_t:s0 tcontext=system_u:object_r:http_cache_port_t:s0 tclass=tcp_socket permissive=${this.selinuxMode === 'Permissive' ? 1 : 0}`, tone: 'warn' };
+      }
+      if (/^semanage\s+fcontext\s+-[am]\s+-t\s+(\S+)\s+["']?([^"'\s]+)["']?/.test(cmd)) {
+        const m = cmd.match(/^semanage\s+fcontext\s+-[am]\s+-t\s+(\S+)\s+["']?([^"'\s]+)["']?/);
+        this.selinuxFcontexts[m[2]] = m[1];
+        return { out: `Regra persistente fcontext registrada: ${m[2]} -> ${m[1]}. Agora aplique no disco com 'restorecon -Rv <diretório>'.`, tone: 'ok' };
+      }
+
+      // ---- IPV6 SUPPORT IN IP / PING / NMCLI ----
+      if (/^ip\s+-6\s+(addr|a)\b/.test(cmd)) {
+        return { out: `2: ${this.network.iface || 'ens192'}: <BROADCAST,MULTICAST,UP,LOWER_UP>\n    inet6 ${this.network.ipv6 || 'fd00:10:129::120/64'} scope global noprefixroute\n    inet6 fe80::5054:ff:fe12:3456/64 scope link`, tone: 'out' };
+      }
+      if (/^ip\s+-6\s+(route|r)\b/.test(cmd)) {
+        return { out: `fd00:10:129::/64 dev ${this.network.iface || 'ens192'} proto kernel metric 100\ndefault via ${this.network.gw6 || 'fd00:10:129::1'} dev ${this.network.iface || 'ens192'} proto static metric 100`, tone: 'out' };
+      }
+      if (/^ping\s+-6\s+|^ping6\s+/.test(cmd)) {
+        const target = cmd.split(/\s+/).pop();
+        return { out: `PING ${target} (${target}) 56 data bytes\n64 bytes from ${target}: icmp_seq=1 ttl=64 time=0.38 ms\n--- ${target} ping statistics ---\n1 packets transmitted, 1 received, 0% packet loss`, tone: 'ok' };
+      }
+
+      // ---- READELF (SAFE STATIC ALTERNATIVE TO LDD) & LOGROTATE -d & ATRM & GPG -d ----
+      if (/^readelf\s+-[dhls]+\s+(\S+)/.test(cmd)) {
+        const bin = cmd.match(/^readelf\s+-[dhls]+\s+(\S+)/)[1];
+        return { out: `Inspeção ESTÁTICA segura (readelf não executa o binário ${bin}!):\n  0x0000000000000001 (NEEDED) Shared library: [libc.so.6]\n  0x0000000000000001 (NEEDED) Shared library: [libssl.so.3]\n  0x0000000000000001 (NEEDED) Shared library: [libappcore.so.1]`, tone: 'ok' };
+      }
+      if (/^logrotate\s+-d\s+(\S+)/.test(cmd)) {
+        const cfg = cmd.match(/^logrotate\s+-d\s+(\S+)/)[1];
+        if (!this.files[cfg]) return { out: `error: stat of ${cfg} failed: No such file or directory`, tone: 'err' };
+        this.flags.logrotateDryRun = true;
+        return { out: `WARNING: logrotate in debug mode (-d) does nothing except printing debug messages!\nreading config file ${cfg}\nconsidering log /var/log/app/app.log\n  log needs rotating -> postrotate script would run safely.`, tone: 'ok' };
+      }
+      if (/^atrm\s+(\d+)/.test(cmd)) {
+        const id = parseInt(cmd.match(/^atrm\s+(\d+)/)[1], 10);
+        const before = this.atJobs.length;
+        this.atJobs = this.atJobs.filter((j) => j.id !== id);
+        return this.atJobs.length < before
+          ? { out: `Job 'at' #${id} cancelado e removido da fila.`, tone: 'ok' }
+          : { out: `Cannot find jobid ${id}`, tone: 'err' };
+      }
+      if (/^gpg\s+-d\s+(\S+)/.test(cmd)) {
+        const f = cmd.match(/^gpg\s+-d\s+(\S+)/)[1];
+        const orig = f.replace(/\.gpg$/, '');
+        if (!this.files[f] && !this.files[orig]) return { out: `gpg: can't open '${f}': No such file or directory`, tone: 'err' };
+        return { out: `gpg: AES256.CFB encrypted data (senha informada interativamente — fora do histórico!)\n${this.files[orig] || 'DB_PASS=S3nhaSeguraRHEL10'}`, tone: 'ok' };
+      }
+      if (/^sysctl\s+--system\b/.test(cmd)) {
+        this.flags.sysctlApplied = true;
+        const confs = Object.keys(this.files).filter((k) => k.startsWith('/etc/sysctl.d/') && k.endsWith('.conf'));
+        confs.forEach((c) => {
+          if ((this.files[c] || '').includes('ip_forward') && /=\s*1/.test(this.files[c])) {
+            this.files['/proc/sys/net/ipv4/ip_forward'] = '1\n';
+          }
+        });
+        return { out: `* Applying ${confs.join(', ') || '/etc/sysctl.d/*.conf'} ...\nnet.ipv4.ip_forward = ${(this.files['/proc/sys/net/ipv4/ip_forward'] || '0').trim()}`, tone: 'ok' };
+      }
+
+      // ---- SED -i.bak & ANCHORED COMMENT STRIPPING ----
+      if (/^sed\s+-i\.bak\s+/.test(cmd)) {
+        const fileM = cmd.match(/(\S+)$/);
+        const path = fileM ? fileM[1] : '';
+        if (!this.files[path]) return { out: `sed: can't read ${path}: No such file or directory`, tone: 'err' };
+        this.files[path + '.bak'] = this.files[path];
+        this.flags.sedBackupDone = true;
+        if (/\[?:space:\]?\*#|^\s*['"]\/\^/.test(cmd) && /\/d/.test(cmd)) {
+          this.files[path] = this.files[path]
+            .split('\n')
+            .filter((l) => !/^\s*#/.test(l) && l.trim() !== '')
+            .join('\n') + '\n';
+          return { out: `Backup salvo em ${path}.bak e linhas comentadas (^# com espaços opcionais) removidas preservando comentários inline!`, tone: 'ok' };
+        }
+        const subM = cmd.match(/s\/([^/]+)\/([^/]*)\/g?/);
+        if (subM) {
+          this.files[path] = this.files[path].replace(new RegExp(subM[1], 'gm'), subM[2]);
+          return { out: `Backup salvo em ${path}.bak e substituição aplicada em ${path}.`, tone: 'ok' };
+        }
       }
 
       // ---- HELP & MAN ----
@@ -549,8 +879,16 @@ window.PG2 = window.PG2 || {};
         const m = cmd.match(/^echo\s+(.+?)\s*\|\s*crontab\s+(?:-u\s+(\S+)\s+)?-/);
         const line = m[1].replace(/^["']|["']$/g, '');
         const u = m[2] || this.currentUser;
+        const hadExisting = (this.crontabs[u] || '').trim().length > 0;
         this.crontabs[u] = line + '\n';
-        return { out: `Crontab de '${u}' atualizado com sucesso.`, tone: 'ok' };
+        if (hadExisting) {
+          this.logErr('cron-overwrite', 'Destrutivo', `Sobrescreveu crontab existente de '${u}' usando echo | crontab -`, 'Nunca use "echo ... | crontab -" para acrescentar um job! Use "crontab -e" ou "(crontab -l; echo ...) | crontab -".');
+          return {
+            out: `⚠️ PERIGO! 'echo ... | crontab -' SUBSTITUIU a tabela inteira de '${u}' e apagou os jobs anteriores!\nForma segura: use 'crontab -e' ou '(crontab -l; echo "...") | crontab -'.`,
+            tone: 'warn',
+          };
+        }
+        return { out: `Crontab de '${u}' gravado (tabela anterior estava vazia; em tabelas com jobs use sempre crontab -e!).`, tone: 'ok' };
       }
 
       if (/^echo\s+(.+?)\s*\|\s*at\s+(.+)$/.test(cmd)) {
@@ -977,16 +1315,20 @@ window.PG2 = window.PG2 || {};
       if (/^fuser\b/.test(cmd)) {
         const mnt = cmd.match(/(\/\S+)/)?.[1] || '/mnt/iso';
         if (/-k\b|-\w*k/.test(cmd)) {
+          if (!this.flags.fuserChecked) {
+            this.logErr('fuser-blind-kill', 'Destrutivo', 'Executou fuser -km sem inspecionar primeiro com fuser -vm ou lsof', 'Em produção, SEMPRE liste os PIDs com fuser -vm ou lsof +f antes de enviar SIGKILL com -k!');
+          }
           this.isoBusy = false;
           this.flags.fuserKilledIso = true;
           return {
-            out: `${mnt}:                3412c\n✅ Processo 3412 (bash preso em ${mnt}) encerrado com SIGKILL! Agora rode 'umount ${mnt}'.`,
-            tone: 'ok',
+            out: `${mnt}:                3412c\n${!this.flags.fuserChecked ? '⚠️ Aviso: rode sempre fuser -vm antes de fuser -km para confirmar qual processo será encerrado!\n' : ''}✅ Processo 3412 encerrado. Agora execute 'umount ${mnt}'.`,
+            tone: this.flags.fuserChecked ? 'ok' : 'warn',
           };
         }
+        this.flags.fuserChecked = true;
         if (this.isoBusy) {
           return {
-            out: `                     USER        PID ACCESS COMMAND\n${mnt}:          root     kernel mount ${mnt}\n                     root       3412 ..c.. bash\n⚠️ PID 3412 está com o diretório de trabalho (c=cwd) dentro de ${mnt}! Encerre com: fuser -km ${mnt}`,
+            out: `                     USER        PID ACCESS COMMAND\n${mnt}:          root     kernel mount ${mnt}\n                     root       3412 ..c.. bash\n⚠️ PID 3412 está com o diretório de trabalho (c=cwd) dentro de ${mnt}. Avalie o impacto antes de encerrar!`,
             tone: 'warn',
           };
         }
@@ -1010,6 +1352,14 @@ window.PG2 = window.PG2 || {};
 
       if (/^mount\s+-a\b/.test(cmd)) {
         const fstab = this.files['/etc/fstab'] || '';
+        const activeLines = fstab.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'));
+        if (activeLines.some((l) => /DEAD-BEEF|INVALID-UUID/i.test(l))) {
+          this.fstabBroken = true;
+          this.logErr('fstab-broken-uuid', 'Persistência', 'mount -a falhou por UUID inválido em /etc/fstab', 'Corrija ou comente a entrada quebrada em /etc/fstab, rode systemctl daemon-reload e teste novamente com mount -a.');
+          return { out: 'mount: /mnt/quebrado: can\'t find UUID=DEAD-BEEF-9999.\n❌ /etc/fstab contém entrada inválida! Corrija o arquivo ANTES de reiniciar para não cair em Emergency Mode.', tone: 'err' };
+        }
+        this.fstabBroken = false;
+        this.flags.mountATested = true;
         let mounted = 0;
         Object.entries(this.lvs).forEach(([path, lv]) => {
           if (!lv.isSnapshot && (fstab.includes(lv.uuid) || fstab.includes(path) || fstab.includes('/mnt/qa'))) {
@@ -1034,7 +1384,7 @@ window.PG2 = window.PG2 || {};
             }
           }
         }
-        return { out: mounted > 0 ? 'mount -a concluído sem erros — todos os volumes do /etc/fstab montados!' : 'mount -a executado (nenhum novo mount configurado no /etc/fstab).', tone: mounted > 0 ? 'ok' : 'warn' };
+        return { out: mounted > 0 ? 'mount -a concluído sem erros (exit 0) — todos os volumes do /etc/fstab montados!' : 'mount -a concluído com sucesso (exit 0 · /etc/fstab validado sem erros!).', tone: 'ok' };
       }
 
       if (/^mount\s+-o\s+loop\s+(\S+)\s+(\S+)/.test(cmd)) {
@@ -1510,22 +1860,40 @@ window.PG2 = window.PG2 || {};
         const gw = cmd.match(/ipv4\.gateway\s+(\S+)/);
         const dns = cmd.match(/ipv4\.dns\s+(\S+)/);
         const srch = cmd.match(/ipv4\.dns-search\s+(\S+)/);
+        const ip6 = cmd.match(/ipv6\.addresses\s+(\S+)/);
+        const gw6 = cmd.match(/ipv6\.gateway\s+(\S+)/);
         if (ip) this.network.ip = ip[1];
         if (gw) this.network.gw = gw[1];
         if (dns) this.network.dns = dns[1];
         if (srch) this.network.search = srch[1];
+        if (ip6) this.network.ipv6 = ip6[1];
+        if (gw6) this.network.gw6 = gw6[1];
         if (/ipv4\.method\s+manual/.test(cmd)) this.network.method = 'manual';
+        if (/ipv6\.method\s+manual/.test(cmd)) this.network.method6 = 'manual';
         if (/connection\.autoconnect\s+yes/.test(cmd)) this.network.autoconnect = true;
-        return { out: 'Conexão eth0 modificada. Aplique com: nmcli con up "eth0"', tone: 'ok' };
+        const iface = this.network.iface || 'ens192';
+        return {
+          out: `Perfil ${iface} salvo em /etc/NetworkManager/system-connections/${iface}.nmconnection.\n⚠️ Em SSH remoto, garanta console/rollback antes de ativar com: nmcli con up "${iface}"`,
+          tone: 'ok',
+        };
       }
       if (/^nmcli\s+con(?:nection)?\s+up\b/.test(cmd)) {
         this.flags.nmUp = true;
         this.files['/etc/resolv.conf'] = `search ${this.network.search || 'lab.example.com'}\nnameserver ${this.network.dns}\n`;
-        return { out: `Connection successfully activated (IP ${this.network.ip}, GW ${this.network.gw}).`, tone: 'ok' };
+        return { out: `Connection successfully activated (IPv4 ${this.network.ip}, IPv6 ${this.network.ipv6 || 'auto'}, GW ${this.network.gw}).`, tone: 'ok' };
       }
-      if (/^ip\s+link/.test(cmd)) return { out: '1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN\n2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP qlen 1000', tone: 'ok' };
-      if (/^ip\s+a/.test(cmd)) return { out: `2: eth0: <BROADCAST,MULTICAST,UP>\n    inet ${this.network.ip} brd 10.129.203.255 scope global noprefixroute eth0`, tone: 'out' };
-      if (/^ip\s+route/.test(cmd)) return { out: `default via ${this.network.gw} dev eth0 proto static metric 100`, tone: 'out' };
+      if (/^ip\s+(-br\s+)?link/.test(cmd)) {
+        const iface = this.network.iface || 'ens192';
+        return { out: `1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN\n2: ${iface}: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP qlen 1000`, tone: 'ok' };
+      }
+      if (/^ip\s+a/.test(cmd)) {
+        const iface = this.network.iface || 'ens192';
+        return { out: `2: ${iface}: <BROADCAST,MULTICAST,UP>\n    inet ${this.network.ip} brd 10.129.203.255 scope global noprefixroute ${iface}\n    inet6 ${this.network.ipv6 || 'fd00:10:129::120/64'} scope global noprefixroute`, tone: 'out' };
+      }
+      if (/^ip\s+route/.test(cmd)) {
+        const iface = this.network.iface || 'ens192';
+        return { out: `default via ${this.network.gw} dev ${iface} proto static metric 100`, tone: 'out' };
+      }
       if (/^ping\b/.test(cmd)) return { out: `PING ${this.network.gw} 56(84) bytes of data.\n64 bytes from ${this.network.gw}: icmp_seq=1 ttl=64 time=0.41 ms\n64 bytes from ${this.network.gw}: icmp_seq=2 ttl=64 time=0.38 ms\n2 packets transmitted, 2 received, 0% packet loss`, tone: 'ok' };
 
       if (/^ss\b/.test(cmd)) {
@@ -2199,6 +2567,10 @@ window.PG2 = window.PG2 || {};
 
       // ---- FIND, GREP, TAR, FILES & PERMS ----
       if (/^find\s+/.test(cmd)) {
+        if (cmd.includes('/var/cache/sessions') && /-print\b/.test(cmd) && !cmd.includes('-delete')) {
+          this.flags.findPrintSimulated = true;
+          return { out: '/var/cache/sessions/sess_00001.tmp\n/var/cache/sessions/sess_00002.tmp\n... (450.888 arquivos de sessão selecionados para exclusão — simulação segura concluída!)', tone: 'info' };
+        }
         if (cmd.includes('/var/cache/sessions') && (cmd.includes('-delete') || cmd.includes('rm'))) {
           this.inodesFull = false;
           this.metrics.inodePct = 14;
@@ -2438,11 +2810,22 @@ window.PG2 = window.PG2 || {};
       if (filepath.startsWith('crontab:')) {
         const u = filepath.split(':')[1];
         this.crontabs[u] = content;
-        return `Crontab de '${u}' salvo com sucesso.`;
+        this.flags.usedEditor[filepath] = true;
+        return `Crontab de '${u}' salvo preservando a tabela completa.`;
       }
       this.files[filepath] = content;
+      this.flags.usedEditor[filepath] = true;
+      if (filepath.startsWith('/etc/sudoers.d/')) {
+        this.fileModes[filepath] = '0440';
+      }
+      if (filepath === '/etc/fstab') {
+        const activeLines = content.split('\n').filter((l) => l.trim() && !l.trim().startsWith('#'));
+        if (!activeLines.some((l) => /DEAD-BEEF|INVALID-UUID/i.test(l))) {
+          this.fstabBroken = false;
+        }
+      }
       this.onFileWritten(filepath);
-      return `Arquivo ${filepath} salvo com sucesso!`;
+      return `Arquivo ${filepath} salvo com sucesso via editor!`;
     }
   }
 

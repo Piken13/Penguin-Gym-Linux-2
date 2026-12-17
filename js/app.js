@@ -1,14 +1,16 @@
 /* =====================================================================
-   APP ORCHESTRATOR v2 — TRILHA PEDAGÓGICA (10 ETAPAS · 73 MISSÕES)
-   Teste de Nível · Modelo Mental · 3 Fases · Ajuda em Degraus · SRS ·
-   Caderno de Erros · Sprint 4 Formatos · Caça ao Bug · Radar 4 Estados
+   APP ORCHESTRATOR v2.0 — PENGUIN GYM TERMINAL LAB (RHEL 10)
+   79 Missões Core (M01–M79) + 5 SRE (E01–E05) · Ritual O-A-P-P ·
+   Etapa 0 (12 Competências) · Sprint 4 Formatos (80+5) · Caça ao Bug (30) ·
+   Radar Duplo (EX200 vs Complementar) · 10 Colas · Daily Ping · Telemetria
    ===================================================================== */
 window.PG2 = window.PG2 || {};
 
 document.addEventListener('DOMContentLoaded', () => {
   const {
     State, SoundFX, launchConfetti, floatXP, showToast,
-    CATEGORIES, LESSONS, SPRINT_DRILLS, BUG_HUNTS, CHEATSHEET_CARDS,
+    CATEGORIES, OPTIONAL_TRACKS, LESSONS, CORE_LESSONS, SRE_LESSONS,
+    SPRINT_DRILLS, SRE_DRILLS, BUG_HUNTS, CHEATSHEET_CARDS,
     COMMAND_LIBRARY, PLACEMENT_QUESTIONS, generateBossVariant,
     SystemSim, InspectorUI, TerminalUI,
   } = window.PG2;
@@ -24,6 +26,7 @@ document.addEventListener('DOMContentLoaded', () => {
   let isDemoRun = false;
   let prevCompletedSteps = new Set();
   let missionAlreadyWonThisLoad = false;
+  let missionStartedAt = Date.now();
   let autoExecTimer = null;
 
   // Sprint state
@@ -36,15 +39,19 @@ document.addEventListener('DOMContentLoaded', () => {
   let sprintTimeLeft = 20;
   let sprintCardMaxTime = 20;
   let sprintTimerIv = null;
+  let sprintOrderPick = [];
+  let sprintShuffledOpts = [];
 
   // Bug Hunt state
   let bugTypeFilter = 'all';
   let activeBugId = BUG_HUNTS[0]?.id;
   let bugAnswered = false;
+  let bugHintStep = 0;
 
   // Placement state
   let placementIdx = 0;
   let placementScore = 0;
+  let placementWrong = [];
 
   function esc(str) {
     return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
@@ -55,13 +62,17 @@ document.addEventListener('DOMContentLoaded', () => {
     return '★'.repeat(v) + '☆'.repeat(3 - v);
   }
 
+  function shuffleWithIndex(arr) {
+    return arr.map((item, origIdx) => ({ item, origIdx })).sort(() => Math.random() - 0.5);
+  }
+
   /* =================================================================
-     HUD RENDERING (STAGE-DRIVEN LEVEL + EXPLAINED RHCSA 0/300 + SRS)
+     HUD RENDERING (STAGE-DRIVEN LEVEL + EX200 INTERNAL INDEX + SRS)
      ================================================================= */
   function renderHUD() {
     const st = State.get();
-    const { current, next, pct, domStages } = State.getRank();
-    const { score, counts } = State.estimateRhcsaScore();
+    const { current, pct, domStages } = State.getRank();
+    const exRadar = State.getEx200Radar();
     const dueList = State.getDueReviews();
 
     document.getElementById('hud-rank-label').textContent = `Lv ${current.level} · ${current.title}`;
@@ -77,29 +88,39 @@ document.addEventListener('DOMContentLoaded', () => {
     dailyEl.classList.toggle('goal-done', st.dailyCount >= st.dailyGoal);
 
     const rhEl = document.getElementById('hud-rhcsa');
-    document.getElementById('hud-rhcsa-val').textContent = `${score}/300`;
-    rhEl.classList.toggle('passed', score >= 210);
-    rhEl.classList.toggle('close', score >= 160 && score < 210);
+    document.getElementById('hud-rhcsa-val').textContent = `${exRadar.score}/300`;
+    rhEl.classList.toggle('passed', exRadar.cleanPct >= 70);
+    rhEl.classList.toggle('close', exRadar.cleanPct >= 40 && exRadar.cleanPct < 70);
 
     document.getElementById('hud-badges-count').textContent = Object.keys(st.badges).length;
+
+    const pingBtn = document.getElementById('btn-daily-ping');
+    if (pingBtn) {
+      const avail = State.isDailyPingAvailable();
+      pingBtn.classList.toggle('active', avail);
+      pingBtn.textContent = avail ? '🔔•' : '🔔';
+    }
 
     const soundBtn = document.getElementById('btn-sound');
     soundBtn.textContent = st.soundEnabled ? '🔊' : '🔇';
     soundBtn.classList.toggle('active', st.soundEnabled);
 
-    // Sidebar progress
-    const total = LESSONS.length;
-    const doneCount = Object.keys(st.completedLessons).length;
-    const cleanCount = Object.keys(st.completedLessons).filter((id) => {
-      const s = State.getLessonRadarState(id);
-      return s === 'clean' || s === 'fixed';
+    // Sidebar progress — ONLY counts published Core missions (79), keeping SRE isolated!
+    const coreTotal = CORE_LESSONS.length;
+    const doneCore = CORE_LESSONS.filter((l) => {
+      const s = State.getLessonRadarState(l.id);
+      return s === 'assisted' || s === 'clean' || s === 'reviewing' || s === 'fixed';
     }).length;
-    const fixedCount = Object.keys(st.completedLessons).filter((id) => State.getLessonRadarState(id) === 'fixed').length;
-    const donePct = Math.round((doneCount / total) * 100);
+    const cleanCore = CORE_LESSONS.filter((l) => {
+      const s = State.getLessonRadarState(l.id);
+      return s === 'clean' || s === 'reviewing' || s === 'fixed';
+    }).length;
+    const fixedCore = CORE_LESSONS.filter((l) => State.getLessonRadarState(l.id) === 'fixed').length;
+    const donePct = coreTotal ? Math.round((doneCore / coreTotal) * 100) : 0;
 
-    document.getElementById('lab-progress-text').textContent = `${doneCount}/${total} (${donePct}%)`;
+    document.getElementById('lab-progress-text').textContent = `${doneCore}/${coreTotal} (${donePct}%)`;
     document.getElementById('lab-progress-fill').style.width = `${donePct}%`;
-    document.getElementById('lab-mastery-text').textContent = `⭐ ${cleanCount} Sem ajuda · 🧠 ${fixedCount} Fixados`;
+    document.getElementById('lab-mastery-text').textContent = `⭐ ${cleanCore} Sem ajuda · 🧠 ${fixedCore} Retidos`;
     document.getElementById('lab-streak-text').textContent = `🔥 ${st.streakDays} dia${st.streakDays > 1 ? 's' : ''}`;
 
     const dueBtn = document.getElementById('btn-due-reviews');
@@ -111,32 +132,45 @@ document.addEventListener('DOMContentLoaded', () => {
     const subTip = document.getElementById('subbar-srs-slot');
     if (subTip) {
       const errCount = State.getTopErrors(5).length;
+      const nextRec = CORE_LESSONS.find((l) => State.getLessonRadarState(l.id) === 'unseen');
       subTip.innerHTML = dueList.length > 0
-        ? `<span>🔁 <strong>${dueList.length} revisão(ões) espaçada(s) vencida(s) hoje!</strong> Refaça sem ajuda para subir para 🧠 Fixado (+XP bônus!)</span>`
+        ? `<span>🔁 <strong>${dueList.length} revisão(ões) pendente(s)</strong> · Refaça sem ajuda para evoluir para 🧠 Retido</span>`
         : errCount > 0
-        ? `<span>📓 <strong>${errCount} padrão(ões) no Caderno de Erros</strong> · Abra <strong>Cola &amp; Radar</strong> ou <strong>🏆</strong> para revisar seus pontos fracos</span>`
-        : `<span>💡 Sem abrir Solução = <strong>+50% XP 🏆</strong> · Revisões espaçadas em <strong>1 → 3 → 7 → 21 dias</strong> fixam no Radar RHCSA</span>`;
+        ? `<span>📓 <strong>${errCount} padrão(ões) no Caderno de Erros</strong> · Próximo passo recomendado: <strong>${esc(nextRec ? `${nextRec.id} ${nextRec.title}` : 'Simulados Etapa 10')}</strong></span>`
+        : `<span>🧭 Próximo passo recomendado: <strong>${esc(nextRec ? `${nextRec.id} · ${nextRec.title}` : 'Revisão livre')}</strong> · Sem ajuda = +50% XP</span>`;
     }
   }
 
   /* =================================================================
-     LEFT SIDEBAR (10 STAGES IN SYMMETRIC 5x2 GRID + MISSION LIST)
+     LEFT SIDEBAR (10 MAIN STAGES + ISOLATED OPTIONAL SRE TRACK)
      ================================================================= */
   function renderSidebar() {
     const st = State.get();
     const catGrid = document.getElementById('category-grid');
     catGrid.innerHTML = CATEGORIES.map((c) => {
-      const catLessons = LESSONS.filter((l) => l.category === c.id);
-      const done = catLessons.filter((l) => st.completedLessons[l.id]).length;
+      const stats = State.getStageStats(c.id);
       const isAct = activeCategory === c.id && !searchQuery;
       return `
         <button class="cat-card ${c.isBoss ? 'boss-cat' : ''} ${isAct ? 'active' : ''}" data-cat="${c.id}">
           <span class="cat-name">${c.icon} ${c.label}</span>
-          <span class="cat-frac">${done}/${catLessons.length}</span>
+          <span class="cat-frac">${stats.doneCore}/${stats.total}</span>
         </button>`;
     }).join('');
 
-    catGrid.querySelectorAll('.cat-card').forEach((btn) => {
+    // Isolated Optional SRE/Middleware Track button
+    const optSlot = document.getElementById('optional-track-slot');
+    if (optSlot && OPTIONAL_TRACKS && OPTIONAL_TRACKS.length) {
+      const sreTrack = OPTIONAL_TRACKS[0];
+      const sreStats = State.getSreTrackStats();
+      const isAct = activeCategory === 'sre' && !searchQuery;
+      optSlot.innerHTML = `
+        <button class="cat-card ${isAct ? 'active' : ''}" data-cat="sre" style="width:100%;border-style:dashed;border-color:rgba(167,139,250,0.45);" title="Trilha profissional opcional (E01–E05) — fora do EX200 e nunca bloqueia a trilha principal">
+          <span class="cat-name">${sreTrack.icon} ${sreTrack.label} <small style="opacity:0.75">(Opcional · Fora EX200)</small></span>
+          <span class="cat-frac">${sreStats.done}/${sreStats.total}</span>
+        </button>`;
+    }
+
+    document.querySelectorAll('#category-grid .cat-card, #optional-track-slot .cat-card').forEach((btn) => {
       btn.addEventListener('click', () => {
         searchQuery = '';
         document.getElementById('lesson-search').value = '';
@@ -154,17 +188,19 @@ document.addEventListener('DOMContentLoaded', () => {
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
       visible = LESSONS.filter((l) =>
+        l.id.toLowerCase().includes(q) ||
         l.title.toLowerCase().includes(q) ||
         l.desc.toLowerCase().includes(q) ||
         (l.newCmds || []).join(' ').toLowerCase().includes(q) ||
-        l.solution.join(' ').toLowerCase().includes(q)
+        (l.classification || []).join(' ').toLowerCase().includes(q)
       );
       document.getElementById('active-cat-title').textContent = `🔍 Resultados para "${searchQuery}"`;
       document.getElementById('active-cat-count').textContent = `${visible.length} encontradas`;
     } else {
-      const catObj = CATEGORIES.find((c) => c.id === activeCategory);
+      const allCats = [...CATEGORIES, ...(OPTIONAL_TRACKS || [])];
+      const catObj = allCats.find((c) => c.id === activeCategory);
       visible = LESSONS.filter((l) => l.category === activeCategory);
-      const done = visible.filter((l) => st.completedLessons[l.id]).length;
+      const done = visible.filter((l) => ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(l.id))).length;
       document.getElementById('active-cat-title').textContent = catObj ? catObj.fullTitle : '';
       document.getElementById('active-cat-count').textContent = `${done}/${visible.length}`;
     }
@@ -173,22 +209,26 @@ document.addEventListener('DOMContentLoaded', () => {
     listEl.innerHTML = visible.map((l) => {
       const radarState = State.getLessonRadarState(l.id);
       const isActive = l.id === currentLesson.id;
-      const dot = radarState === 'fixed' ? '🧠' : radarState === 'clean' ? '★' : radarState === 'assisted' ? '✓' : '○';
+      const dot = radarState === 'fixed' ? '🧠'
+        : radarState === 'reviewing' ? '🔁'
+        : radarState === 'clean' ? '★'
+        : radarState === 'assisted' ? '✓'
+        : radarState === 'validate_prior' ? '🔎'
+        : '○';
+      const primaryClass = (l.classification || ['EX200'])[0];
       const pillCls = l.optional ? 'pill-optional'
-        : l.origin.includes('RHEL 10') ? 'pill-rhel'
-        : l.origin.includes('RHCSA') ? 'pill-rhcsa'
-        : l.origin.includes('DIA A DIA') ? 'pill-daily'
-        : 'pill-prod';
-      const due = st.completedLessons[l.id]?.nextReviewAt && st.completedLessons[l.id].nextReviewAt <= Date.now();
+        : primaryClass.includes('EX200') ? 'pill-rhcsa'
+        : primaryClass.includes('Integração') ? 'pill-prod'
+        : 'pill-daily';
       return `
-        <button class="lesson-item ${isActive ? 'active' : ''} ${radarState !== 'unseen' ? (radarState === 'clean' || radarState === 'fixed' ? 'done mastered' : 'done') : ''}" data-lesson="${l.id}">
-          <span class="lesson-status-dot">${dot}</span>
+        <button class="lesson-item ${isActive ? 'active' : ''} ${['clean', 'reviewing', 'fixed'].includes(radarState) ? 'done mastered' : radarState === 'assisted' ? 'done' : ''}" data-lesson="${l.id}">
+          <span class="lesson-status-dot" title="Estado: ${radarState}">${dot}</span>
           <div class="lesson-item-text">
-            <div class="lesson-item-title">${due ? '🔁 ' : ''}${esc(l.title)}</div>
+            <div class="lesson-item-title"><code style="font-size:10.5px;opacity:0.75;margin-right:4px;">${l.id}</code>${esc(l.title)}</div>
             <div class="lesson-item-sub">
-              <span class="pill-mini ${pillCls}">${esc(l.origin.split('·')[0].trim())}</span>
+              <span class="pill-mini ${pillCls}">${esc(primaryClass)}</span>
               <span class="pill-mini pill-crit">${diffStars(l.diffLevel)}</span>
-              <span>${l.estMin || 6}m</span>
+              <span>${l.estimatedMinutes || 6}m</span>
               <span>+${l.xp} XP</span>
             </div>
           </div>
@@ -201,12 +241,11 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* =================================================================
-     MISSION LOADING (10-BLOCK PEDAGOGICAL MOLD)
+     MISSION LOADING (CONTRATO SEÇÃO 7 + RITUAL O-A-P-P)
      ================================================================= */
-  function loadLesson(lessonId, customLessonObj = null) {
+  function loadLesson(lessonId) {
     if (autoExecTimer) { clearInterval(autoExecTimer); autoExecTimer = null; }
-    const baseLesson = LESSONS.find((l) => l.id === lessonId) || LESSONS[0];
-    const lesson = customLessonObj || baseLesson;
+    const lesson = LESSONS.find((l) => l.id === lessonId) || LESSONS[0];
 
     currentLesson = lesson;
     activeCategory = lesson.category;
@@ -214,39 +253,47 @@ document.addEventListener('DOMContentLoaded', () => {
     isDemoRun = false;
     prevCompletedSteps = new Set();
     missionAlreadyWonThisLoad = false;
+    missionStartedAt = Date.now();
 
     const st = State.get();
-    st.currentLessonId = baseLesson.id;
-    st.currentCategory = baseLesson.category;
+    st.currentLessonId = lesson.id;
+    st.currentCategory = lesson.category;
     State.save();
 
     sim.resetForLesson(lesson);
     InspectorUI.setTab(lesson.defaultTab || 'system', sim);
 
-    const idx = LESSONS.findIndex((l) => l.id === baseLesson.id);
-    document.getElementById('mission-num').textContent = `Etapa ${lesson.stage} · #${idx + 1}/${LESSONS.length}`;
-    document.getElementById('mission-origin').textContent = lesson.origin;
+    const trackList = lesson.optional ? SRE_LESSONS : CORE_LESSONS;
+    const trackIdx = trackList.findIndex((l) => l.id === lesson.id);
+    const stageLabel = lesson.optional ? `SRE Opcional · ${lesson.id} (${trackIdx + 1}/${trackList.length})` : `Etapa ${lesson.stage} · ${lesson.id} (${trackIdx + 1}/${trackList.length})`;
+    document.getElementById('mission-num').textContent = stageLabel;
+    document.getElementById('mission-origin').textContent = (lesson.classification || []).join(' + ');
     const diffEl = document.getElementById('mission-diff');
-    diffEl.textContent = `${diffStars(lesson.diffLevel)} · ~${lesson.estMin || 6} min`;
+    const riskEmoji = lesson.riskLevel === 'high' ? '⚠️ Risco alto' : lesson.riskLevel === 'medium' ? '⚡ Risco médio' : '🛡️ Seguro';
+    diffEl.textContent = `${diffStars(lesson.diffLevel)} · ~${lesson.estimatedMinutes || 6} min · ${riskEmoji}`;
     diffEl.className = 'mission-diff-pill' + (lesson.diffLevel <= 2 ? ' mid' : '');
-    document.getElementById('mission-xp').textContent = `+${lesson.xp} XP`;
-    document.getElementById('mission-title').textContent = lesson.title;
+    document.getElementById('mission-xp').textContent = `+${lesson.xp}${lesson.optional ? ' SRE' : ''} XP`;
+    document.getElementById('mission-title').textContent = `${lesson.id} · ${lesson.title}`;
     document.getElementById('mission-desc').innerHTML = lesson.desc;
 
     // Boss Variant button
     const varBtn = document.getElementById('btn-boss-variant');
-    if (varBtn) varBtn.classList.toggle('hidden', !lesson.supportsVariant);
+    if (varBtn) varBtn.classList.toggle('hidden', !lesson.hasVariants);
 
-    // Block 2: Prerequisites bar
+    // Prerequisites bar
     const prereqEl = document.getElementById('mission-prereqs');
     const prereqs = lesson.prereqs || [];
-    if (prereqs.length > 0) {
+    const priorState = State.getLessonRadarState(lesson.id);
+    if (prereqs.length > 0 || priorState === 'validate_prior') {
       prereqEl.classList.remove('hidden');
-      prereqEl.innerHTML = '<span>🔗 Pré-requisitos:</span>' + prereqs.map((pid) => {
+      const priorBadge = priorState === 'validate_prior'
+        ? '<span class="pill-mini pill-crit" style="margin-right:6px;">🔎 Migrada de missão dividida — valide este objetivo</span>'
+        : '';
+      prereqEl.innerHTML = priorBadge + (prereqs.length > 0 ? '<span>🔗 Pré-requisitos:</span>' + prereqs.map((pid) => {
         const pl = LESSONS.find((x) => x.id === pid);
-        const done = !!st.completedLessons[pid];
-        return `<button class="prereq-link ${done ? 'done' : 'pending'}" data-goto="${pid}" title="${done ? 'Pré-requisito concluído (clique para revisar)' : 'Recomendado fazer antes (clique para abrir)'}">${done ? '✓' : '○'} ${esc(pl ? pl.title.slice(0, 34) : pid)}</button>`;
-      }).join('');
+        const done = ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(pid));
+        return `<button class="prereq-link ${done ? 'done' : 'pending'}" data-goto="${pid}">${done ? '✓' : '○'} ${esc(pl ? `${pl.id} ${pl.title.slice(0, 26)}` : pid)}</button>`;
+      }).join('') : '');
       prereqEl.querySelectorAll('.prereq-link').forEach((b) => {
         b.addEventListener('click', () => loadLesson(b.dataset.goto));
       });
@@ -254,7 +301,7 @@ document.addEventListener('DOMContentLoaded', () => {
       prereqEl.classList.add('hidden');
     }
 
-    // Block 4: Mental Model + ASCII Diagram + Objective + New Cmds (<= 4)
+    // Mental Model + ASCII Diagram + Objective + Commands
     document.getElementById('mission-new-cmds').innerHTML = (lesson.newCmds || [])
       .map((c) => `<span class="cmd-tag">${esc(c)}</span>`)
       .join('');
@@ -266,34 +313,36 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       diagEl.classList.add('hidden');
     }
-    document.getElementById('mission-objective').innerHTML = `<strong>🎯 Objetivo verificável:</strong> ${esc(lesson.objective || '')}`;
+    document.getElementById('mission-objective').innerHTML = `<strong>🎯 Objetivo observável:</strong> ${esc(lesson.objective || '')}`;
 
-    // Auto-Executar button state: Demo (0 XP) until completed manually!
     const execBtn = document.getElementById('btn-exec-solution');
-    const alreadyDoneManually = !!st.completedLessons[baseLesson.id];
-    execBtn.textContent = alreadyDoneManually ? '▶ Rever (Auto)' : '👁️ Demo (0 XP)';
-    execBtn.title = alreadyDoneManually
-      ? 'Você já concluiu esta missão! Clique para assistir a revisão automática.'
-      : 'Princípio de fixação: assistir não substitui digitar! Roda em Modo Demo (0 XP, não marca concluída).';
+    const alreadyDone = ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(lesson.id));
+    execBtn.textContent = alreadyDone ? '▶ Rever (Auto)' : '👁️ Demo (0 XP)';
+    execBtn.title = alreadyDone
+      ? 'Reexecutar passo a passo para revisão visual.'
+      : 'Roda em Modo Demo (0 XP — marca como Assistida se aberta, não substitui praticar digitando!).';
 
-    document.getElementById('btn-prev-lesson').disabled = idx <= 0;
-    document.getElementById('btn-next-lesson').disabled = idx >= LESSONS.length - 1;
+    const allIdx = LESSONS.findIndex((l) => l.id === lesson.id);
+    document.getElementById('btn-prev-lesson').disabled = allIdx <= 0;
+    document.getElementById('btn-next-lesson').disabled = allIdx >= LESSONS.length - 1;
 
     // Reset drawers & completion banner
     ['drawer-hint-concept', 'drawer-hint-cmds', 'drawer-solution', 'drawer-why'].forEach((id) => document.getElementById(id).classList.add('hidden'));
     ['btn-hint-concept', 'btn-hint-cmds', 'btn-solution', 'btn-why'].forEach((id) => document.getElementById(id).classList.remove('open'));
     document.getElementById('complete-banner').classList.add('hidden');
 
-    document.getElementById('drawer-hint-concept').innerHTML = `<strong>💡 Degrau 1 — Conceito (mantém bônus 🏆 Sem Spotter):</strong> ${esc(lesson.hintConcept || '')}`;
-    document.getElementById('drawer-hint-cmds').innerHTML = `<strong>🧭 Degrau 2 — Comandos (mantém bônus 🏆 Sem Spotter):</strong> ${esc(lesson.hintCmds || '')}`;
+    document.getElementById('drawer-hint-concept').innerHTML = `<strong>💡 Dica 1 — Conceito (camada/ferramenta, sem comando pronto):</strong> ${esc(lesson.hintConcept || '')}`;
+    document.getElementById('drawer-hint-cmds').innerHTML = `<strong>🧭 Dica 2 — Sintaxe Parcial:</strong> ${esc(lesson.hintCmds || '')}`;
     document.getElementById('drawer-solution').innerHTML = `
-      <strong>🔑 Degrau 3 — Solução Completa (remove +50% XP e agenda revisão em 24h):</strong>
-      <pre>${esc(lesson.solution.join('\n'))}</pre>`;
+      <strong>🔑 Solução Comentada (marca tentativa como Assistida e agenda nova tentativa independente em ~24h):</strong>
+      <pre>${esc(lesson.solution.join('\n'))}</pre>
+      <div style="font-size:11.5px;color:var(--text-secondary);margin-top:4px;"><strong>Reset seguro:</strong> ${esc(lesson.resetStrategy)}</div>`;
     document.getElementById('drawer-why').innerHTML = `
       <strong>⚠️ Armadilha típica:</strong> ${esc(lesson.trap || '')}<br/>
-      <strong>🧠 Por que isso importa no RHEL 10 &amp; Trabalho:</strong> ${esc(lesson.why || '')}`;
+      <strong>🧠 Por que isso importa:</strong> ${esc(lesson.why || '')}<br/>
+      <strong>📚 Referências oficiais:</strong> ${esc((lesson.references || []).join(' · ') || 'man / --help / /usr/share/doc')}`;
 
-    // Man chips
+    // Accurate man chips (Seção 14.1)
     const manBox = document.getElementById('man-chips');
     manBox.innerHTML = (lesson.manCmds || []).map((m) => `<button class="man-chip" data-man="${m}">📖 man ${m}</button>`).join('');
     manBox.querySelectorAll('.man-chip').forEach((btn) => {
@@ -303,9 +352,9 @@ document.addEventListener('DOMContentLoaded', () => {
     // Terminal intro
     TerminalUI.clear();
     TerminalUI.appendCallout(
-      `Etapa ${lesson.stage} · ${lesson.origin} — ${lesson.title}`,
+      `${stageLabel} · ${(lesson.classification || []).join(' + ')} — ${lesson.title}`,
       `${lesson.desc}<br/><span style="color:#86efac;">🎯 Meta: ${esc(lesson.objective || '')}</span>`,
-      lesson.category === 'stage10'
+      lesson.isBoss
     );
     TerminalUI.updatePrompt();
 
@@ -316,18 +365,19 @@ document.addEventListener('DOMContentLoaded', () => {
     document.getElementById('term-input')?.focus();
   }
 
-  /* ---- Live 3-Phase Step Evaluation ---- */
+  /* ---- Ritual O-A-P-P + Feedback Específico de Falha Parcial ---- */
   function renderSteps(grantStepFx = true) {
     const box = document.getElementById('steps-checklist');
     let totalDone = 0;
 
     const phaseMeta = {
       observe: { cls: 'phase-observe', txt: '👁️ OBSERVAR' },
-      act: { cls: 'phase-act', txt: '🛠️ AGIR' },
-      verify: { cls: 'phase-verify', txt: '✅ PROVAR' },
+      act:     { cls: 'phase-act',     txt: '🛠️ AGIR' },
+      persist: { cls: 'phase-persist', txt: '💾 PERSISTIR' },
+      verify:  { cls: 'phase-verify',  txt: '✅ PROVAR' },
     };
 
-    box.innerHTML = currentLesson.steps.map((st, idx) => {
+    let html = currentLesson.steps.map((st, idx) => {
       let ok = false;
       try { ok = !!st.check(sim); } catch (_) { ok = false; }
       if (ok) {
@@ -341,15 +391,36 @@ document.addEventListener('DOMContentLoaded', () => {
         }
       }
       const pm = phaseMeta[st.phase] || phaseMeta.act;
+      const hintAttr = !ok && st.failHint ? ` title="💡 Pendente: ${esc(st.failHint)}"` : '';
       return `
-        <div class="step-pill ${ok ? 'done' : ''}">
+        <div class="step-pill ${ok ? 'done' : ''}"${hintAttr}>
           <span class="step-check">${ok ? '✓' : idx + 1}</span>
           <span class="phase-tag ${pm.cls}">${pm.txt}</span>
           <span>${esc(st.label)}</span>
         </div>`;
     }).join('');
 
-    // Check full mission completion!
+    // Seção 2.2: Em missões somente leitura, Persistir aparece explicitamente como "Não se aplica"
+    if (currentLesson.isReadOnly) {
+      html += `
+        <div class="step-pill done" style="opacity:0.75;border-style:dashed;">
+          <span class="step-check">—</span>
+          <span class="phase-tag phase-persist">💾 PERSISTIR</span>
+          <span>Não se aplica — missão somente de leitura</span>
+        </div>`;
+    }
+
+    // Feedback específico de falha parcial (Seção 7.2 #7)
+    const firstPending = currentLesson.steps.find((st) => {
+      try { return !st.check(sim); } catch (_) { return true; }
+    });
+    if (grantStepFx && totalDone > 0 && totalDone < currentLesson.steps.length && firstPending && firstPending.failHint) {
+      html += `<div style="width:100%;font-size:11.5px;color:#fcd34d;margin-top:4px;padding:4px 8px;background:rgba(245,158,11,0.09);border-radius:6px;">🔎 <strong>Próximo requisito pendente:</strong> ${esc(firstPending.failHint)}</div>`;
+    }
+
+    box.innerHTML = html;
+
+    // Full mission completion!
     if (totalDone === currentLesson.steps.length && !missionAlreadyWonThisLoad) {
       missionAlreadyWonThisLoad = true;
       const banner = document.getElementById('complete-banner');
@@ -357,31 +428,31 @@ document.addEventListener('DOMContentLoaded', () => {
 
       if (isDemoRun) {
         document.getElementById('complete-ico').textContent = '👁️';
-        document.getElementById('complete-headline').textContent = `Modo Demo concluído (0 XP) — Agora é a sua vez!`;
-        document.getElementById('complete-sub').textContent = 'Ver o comando rodar não grava na memória. Clique em 🔄 Reset no terminal e digite você mesmo para ganhar XP e avançar na trilha!';
+        document.getElementById('complete-headline').textContent = `Modo Demo concluído (0 XP) — Agora execute você mesmo!`;
+        document.getElementById('complete-sub').textContent = 'Assistir marca o conceito, mas não conta como domínio independente. Clique em 🔄 Reset e digite sem abrir Solução!';
         document.getElementById('complete-golden').innerHTML = currentLesson.goldenRule ? `⭐ <strong>Regra de Ouro:</strong> ${esc(currentLesson.goldenRule)}` : '';
         bugBtn.classList.add('hidden');
         banner.classList.remove('hidden');
         return;
       }
 
-      const res = State.completeLesson(currentLesson.id, currentLesson.xp, openedSolution, false);
+      const elapsedSec = Math.round((Date.now() - missionStartedAt) / 1000);
+      const res = State.completeLesson(currentLesson.id, currentLesson.xp, openedSolution, false, elapsedSec);
       const cleanNow = !openedSolution;
       SoundFX.missionWin(cleanNow);
-      launchConfetti(cleanNow ? 105 : 65);
+      launchConfetti(cleanNow ? 95 : 55);
 
       document.getElementById('complete-ico').textContent = res.status === 'fixed' ? '🧠' : cleanNow ? '🏆' : '🎉';
       document.getElementById('complete-headline').textContent = res.status === 'fixed'
-        ? `OBJETIVO FIXADO! "${currentLesson.title}"`
+        ? `RETIDO EM REVISÃO! "${currentLesson.id} · ${currentLesson.title}"`
         : cleanNow
-        ? `MAESTRIA SEM SPOTTER! "${currentLesson.title}"`
-        : `Missão concluída (com Solução): "${currentLesson.title}"`;
+        ? `EXECUTADO SEM AJUDA! "${currentLesson.id} · ${currentLesson.title}"`
+        : `Concluída (Assistida): "${currentLesson.id} · ${currentLesson.title}"`;
       document.getElementById('complete-sub').textContent = res.isFirst
-        ? `+${res.earned} XP • ${cleanNow ? `Bônus +50% Sem Spotter! Revisão agendada em ${res.nextDays} dia(s).` : 'Como a Solução foi aberta, ela volta para revisão em 24h!'}`
-        : `+${res.earned} XP • Revisão concluída! Próxima revisão espaçada em ${res.nextDays} dia(s).`;
+        ? `+${res.earned}${currentLesson.optional ? ' SRE' : ''} XP • ${cleanNow ? `Próxima revisão SRS em ${res.nextDays} dia(s).` : 'Vitória Assistida: volta para nova tentativa independente em ~24h!'}`
+        : `+${res.earned}${currentLesson.optional ? ' SRE' : ''} XP • Revisão concluída! Próxima revisão em ${res.nextDays} dia(s).`;
       document.getElementById('complete-golden').innerHTML =
-        (currentLesson.goldenRule ? `⭐ <strong>Regra de Ouro:</strong> ${esc(currentLesson.goldenRule)}` : '') +
-        (currentLesson.transfer ? `<br/>🔁 <strong>Transferência:</strong> ${esc(currentLesson.transfer)}` : '');
+        currentLesson.goldenRule ? `⭐ <strong>Regra de Ouro:</strong> ${esc(currentLesson.goldenRule)}` : '';
 
       if (currentLesson.bugId) {
         bugBtn.classList.remove('hidden');
@@ -398,43 +469,38 @@ document.addEventListener('DOMContentLoaded', () => {
 
   function runAutoSolution() {
     if (autoExecTimer) { clearInterval(autoExecTimer); autoExecTimer = null; }
-    const alreadyDone = !!State.get().completedLessons[currentLesson.id];
+    const alreadyDone = ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(currentLesson.id));
     isDemoRun = !alreadyDone;
     openedSolution = true;
+    State.recordSolutionOpen(currentLesson.id);
 
     showToast(
       isDemoRun ? '👁️' : '🤖',
       isDemoRun ? 'Modo Demo (0 XP)' : 'Revisão Automática',
       isDemoRun
-        ? 'Assistindo passo a passo (0 XP e não marca concluída). Depois clique em 🔄 Reset e digite você mesmo!'
-        : 'Reexecutando os comandos da missão já concluída para revisão visual.',
+        ? 'Executando demonstração (0 XP). Depois clique em 🔄 Reset para tentar de forma independente!'
+        : 'Reexecutando solução comentada da missão já concluída.',
       isDemoRun ? 'warn' : 'ok'
     );
 
-    const cmds = [...currentLesson.solution];
+    const cmds = currentLesson.solution
+      .map((line) => line.split('  #')[0].trim())
+      .filter((c) => c && !c.startsWith('#'));
     let i = 0;
     autoExecTimer = setInterval(() => {
-      if (i >= cmds.length) {
-        clearInterval(autoExecTimer);
-        autoExecTimer = null;
-        return;
-      }
+      if (i >= cmds.length) { clearInterval(autoExecTimer); autoExecTimer = null; return; }
       const c = cmds[i++];
       if (c === 'reboot' && !sim.grubChallenge) {
-        clearInterval(autoExecTimer);
-        autoExecTimer = null;
-        TerminalUI.runRebootAnimation(() => {
-          InspectorUI.render(sim);
-          renderSteps(true);
-        });
+        clearInterval(autoExecTimer); autoExecTimer = null;
+        TerminalUI.runRebootAnimation(() => { InspectorUI.render(sim); renderSteps(true); });
       } else {
         TerminalUI.executeCommand(c);
       }
-    }, 480);
+    }, 450);
   }
 
   /* =================================================================
-     VIEW 2: SPRINT / REFLEXO (4 FORMATOS · 20s / 45s · LIGADO ÀS MISSÕES)
+     VIEW 2: SPRINT REFLEXO (4 FORMATOS REAIS + TIMER OPT-IN + 80+5 DRILLS)
      ================================================================= */
   function startSprint(filter = sprintFilter) {
     sprintFilter = filter;
@@ -443,11 +509,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
     document.getElementById('btn-sprint-only-done')?.classList.toggle('active', !!st.sprintOnlyDone);
     document.getElementById('btn-sprint-all-open')?.classList.toggle('active', !st.sprintOnlyDone);
+    ['off', 'normal', 'fast'].forEach((tm) => {
+      document.getElementById(`btn-timer-${tm}`)?.classList.toggle('active', (st.sprintTimerMode || 'normal') === tm);
+    });
 
-    let list = filter === 'all' ? SPRINT_DRILLS : SPRINT_DRILLS.filter((d) => d.cat === filter);
-    if (st.sprintOnlyDone) {
-      const doneSet = st.completedLessons;
-      list = list.filter((d) => !d.lessonId || !!doneSet[d.lessonId]);
+    const source = filter === 'sre' ? (SRE_DRILLS || []) : (SPRINT_DRILLS || []);
+    let list = (filter === 'all' || filter === 'sre') ? source : source.filter((d) => d.stage === filter);
+    if (st.sprintOnlyDone && filter !== 'sre') {
+      list = list.filter((d) => {
+        const rs = State.getLessonRadarState(d.lessonId);
+        return rs === 'assisted' || rs === 'clean' || rs === 'reviewing' || rs === 'fixed';
+      });
     }
 
     sprintPool = [...list].sort(() => Math.random() - 0.5);
@@ -460,6 +532,8 @@ document.addEventListener('DOMContentLoaded', () => {
   function renderSprintCard() {
     if (sprintTimerIv) clearInterval(sprintTimerIv);
     const stage = document.getElementById('sprint-stage');
+    const st = State.get();
+    const timerMode = st.sprintTimerMode || 'normal';
 
     if (sprintPool.length === 0) {
       stage.innerHTML = `
@@ -467,9 +541,9 @@ document.addEventListener('DOMContentLoaded', () => {
           <div style="font-size:42px;margin-bottom:8px;">🎯</div>
           <h3 style="font-size:18px;margin-bottom:6px;">Nenhuma carta liberada neste filtro ainda!</h3>
           <p style="color:var(--text-secondary);max-width:520px;margin:0 auto 16px;">
-            Pelo princípio pedagógico, o Sprint cobra primeiro o que você <strong>já praticou no Terminal Lab</strong> (evitando chute!). Conclua 1 missão na etapa escolhida ou ative o <strong>Modo Livre</strong> acima.
+            No modo <strong>Só missões concluídas</strong>, o Sprint reforça apenas competências já praticadas no Terminal Lab. Conclua uma missão desta etapa ou ative o <strong>Modo Livre</strong> acima.
           </p>
-          <button class="btn-primary-big" id="btn-sprint-unlock-free">🔓 Alternar para Modo Livre (Todas as ${SPRINT_DRILLS.length} Cartas)</button>
+          <button class="btn-primary-big" id="btn-sprint-unlock-free">🔓 Liberar Modo Livre (${SPRINT_DRILLS.length} Drills Core)</button>
         </div>`;
       document.getElementById('btn-sprint-unlock-free')?.addEventListener('click', () => {
         State.get().sprintOnlyDone = false;
@@ -480,15 +554,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
 
     if (sprintIdx >= sprintPool.length) {
-      launchConfetti(95);
+      launchConfetti(85);
       SoundFX.levelUp();
       State.markDailyActivity();
       stage.innerHTML = `
         <div style="text-align:center;padding:24px 10px;">
           <div style="font-size:46px;margin-bottom:8px;">🏁</div>
           <h3 style="font-size:21px;margin-bottom:6px;">Sessão de Revisão Concluída!</h3>
-          <p style="color:var(--text-secondary);margin-bottom:16px;">Você acertou <strong style="color:var(--green)">${sprintSessionScore} de ${sprintPool.length}</strong> cartas! Melhor sequência: <strong style="color:var(--orange)">x${Math.max(1, sprintCombo)}</strong> · Ofensiva diária garantida 🔥</p>
-          <button class="btn-primary-big" id="btn-sprint-restart">⚡ Nova Rodada de Revisão</button>
+          <p style="color:var(--text-secondary);margin-bottom:16px;">Você acertou <strong style="color:var(--green)">${sprintSessionScore} de ${sprintPool.length}</strong> cartas · Melhor sequência: <strong style="color:var(--orange)">x${Math.max(1, sprintCombo)}</strong></p>
+          <button class="btn-primary-big" id="btn-sprint-restart">⚡ Nova Rodada</button>
         </div>`;
       document.getElementById('btn-sprint-restart')?.addEventListener('click', () => startSprint(sprintFilter));
       return;
@@ -496,98 +570,159 @@ document.addEventListener('DOMContentLoaded', () => {
 
     const card = sprintPool[sprintIdx];
     sprintAnswered = false;
-    sprintCardMaxTime = card.timeSec || (card.fmt === 'output' || card.fmt === 'order' ? 45 : 20);
+    sprintOrderPick = [];
+
+    const baseSec = (card.format === 'output' || card.format === 'order') ? 45 : 20;
+    sprintCardMaxTime = timerMode === 'fast' ? Math.round(baseSec * 0.6) : baseSec;
     sprintTimeLeft = sprintCardMaxTime;
 
     const fmtLabels = {
-      cmd: '⚡ Comando (20s)',
-      blank: '✏️ Complete a Lacuna (20s)',
-      output: '📊 Interpretar Saída (45s)',
-      order: '🔢 Ordene os Passos (45s)',
+      cmd: '⚡ Comando Relâmpago',
+      blank: '✏️ Complete a Lacuna',
+      output: '📊 Interpretar Saída',
+      order: '🔢 Ordenar Passos',
     };
 
-    const feverTag = sprintCombo >= 5
-      ? '<span class="status-tag crit" style="background:rgba(251,146,60,0.25);color:var(--orange);">🔥 SEQUÊNCIA x5 (3x XP!)</span>'
-      : sprintCombo >= 2
-      ? `<span class="status-tag warn">🔥 SEQUÊNCIA x${sprintCombo}</span>`
-      : '<span class="status-tag info">PRECISÃO PRIMEIRO</span>';
+    let bodyHtml = '';
+    if (card.format === 'cmd' || card.format === 'output') {
+      sprintShuffledOpts = shuffleWithIndex(card.options || []);
+      bodyHtml = `
+        ${card.snippet ? `<pre style="background:#080d17;border:1px solid var(--border);border-radius:8px;padding:10px 12px;font-family:var(--font-mono);font-size:12px;color:#93c5fd;margin-bottom:12px;overflow-x:auto;">${esc(card.snippet)}</pre>` : ''}
+        <div class="sprint-options">
+          ${sprintShuffledOpts.map((entry, i) => `
+            <button class="sprint-opt" data-pos="${i}" data-orig="${entry.origIdx}">
+              <span class="opt-key">${i + 1}</span>
+              <span>${esc(entry.item)}</span>
+            </button>`).join('')}
+        </div>`;
+    } else if (card.format === 'blank') {
+      bodyHtml = `
+        <div style="background:#080d17;border:1px solid var(--border);border-radius:8px;padding:12px 14px;font-family:var(--font-mono);font-size:14px;color:#e2e8f0;margin-bottom:12px;">
+          <code>${esc(card.prompt)}</code>
+        </div>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+          <input type="text" id="sprint-blank-input" class="cmd-lib-search" style="flex:1;min-width:220px;font-family:var(--font-mono);" placeholder="Digite a flag, comando ou parâmetro..." autocomplete="off" />
+          <button class="btn-primary-big" id="btn-sprint-blank-check">Validar ↵</button>
+        </div>`;
+    } else if (card.format === 'order') {
+      const shuffledSteps = shuffleWithIndex(card.steps || []);
+      bodyHtml = `
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">Clique nos blocos na <strong>ordem segura correta</strong> (1 → ${card.steps.length}):</p>
+        <div id="sprint-order-picked" style="min-height:32px;display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px;"></div>
+        <div class="sprint-options" id="sprint-order-choices">
+          ${shuffledSteps.map((entry, i) => `
+            <button class="sprint-opt sprint-order-btn" data-orig="${entry.origIdx}" data-label="${esc(entry.item)}">
+              <span class="opt-key">${i + 1}</span>
+              <span>${esc(entry.item)}</span>
+            </button>`).join('')}
+        </div>`;
+    }
 
+    const clockText = timerMode === 'off' ? '🧘 Sem cronômetro' : `⏱️ ${sprintTimeLeft.toFixed(1)}s`;
     stage.innerHTML = `
       <div class="sprint-top">
         <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-          <span class="mission-num-pill">Carta ${sprintIdx + 1}/${sprintPool.length}</span>
-          <span class="mission-tag-pill">${esc(card.tag)}</span>
-          <span class="pill-mini pill-rhcsa">${fmtLabels[card.fmt] || '⚡ Drill'}</span>
-          ${feverTag}
+          <span class="mission-num-pill">${esc(card.id)} · ${sprintIdx + 1}/${sprintPool.length}</span>
+          <span class="mission-tag-pill">${esc(card.lessonId)}</span>
+          <span class="pill-mini pill-rhcsa">${fmtLabels[card.format] || '⚡ Drill'}</span>
+          ${sprintCombo >= 3 ? `<span class="status-tag warn">🔥 x${sprintCombo}</span>` : ''}
         </div>
-        <span class="stat-pill" id="sprint-clock">⏱️ ${sprintTimeLeft.toFixed(1)}s</span>
+        <span class="stat-pill" id="sprint-clock">${clockText}</span>
       </div>
-      <div class="sprint-timer-track"><div class="sprint-timer-fill" id="sprint-timer-fill" style="width:100%"></div></div>
-      <div class="sprint-question">${card.q}</div>
-      <div class="sprint-options">
-        ${card.opts.map((o, i) => `
-          <button class="sprint-opt" data-idx="${i}">
-            <span class="opt-key">${i + 1}</span>
-            <span>${esc(o)}</span>
-          </button>`).join('')}
-      </div>
+      ${timerMode !== 'off' ? '<div class="sprint-timer-track"><div class="sprint-timer-fill" id="sprint-timer-fill" style="width:100%"></div></div>' : ''}
+      <div class="sprint-question">${esc(card.q)}</div>
+      ${bodyHtml}
       <div id="sprint-feedback-slot"></div>
     `;
 
-    stage.querySelectorAll('.sprint-opt').forEach((btn) => {
-      btn.addEventListener('click', () => answerSprint(parseInt(btn.dataset.idx, 10)));
-    });
+    // Bindings by format
+    if (card.format === 'cmd' || card.format === 'output') {
+      stage.querySelectorAll('.sprint-opt').forEach((btn) => {
+        btn.addEventListener('click', () => answerSprint(parseInt(btn.dataset.orig, 10) === card.ans, parseInt(btn.dataset.pos, 10)));
+      });
+    } else if (card.format === 'blank') {
+      const inp = document.getElementById('sprint-blank-input');
+      const validateBlank = () => {
+        const val = (inp?.value || '').trim().replace(/\s+/g, ' ').toLowerCase();
+        const ok = (card.accept || []).some((a) => a.toLowerCase() === val);
+        answerSprint(ok, -2, (card.accept || [])[0]);
+      };
+      document.getElementById('btn-sprint-blank-check')?.addEventListener('click', validateBlank);
+      inp?.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !sprintAnswered) validateBlank(); });
+      inp?.focus();
+    } else if (card.format === 'order') {
+      stage.querySelectorAll('.sprint-order-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (sprintAnswered || btn.disabled) return;
+          btn.disabled = true;
+          btn.style.opacity = '0.45';
+          const orig = parseInt(btn.dataset.orig, 10);
+          sprintOrderPick.push(orig);
+          const pickedBox = document.getElementById('sprint-order-picked');
+          pickedBox.innerHTML += `<span class="pill-mini pill-rhcsa">${sprintOrderPick.length}. ${esc(btn.dataset.label)}</span>`;
+          if (sprintOrderPick.length === card.steps.length) {
+            const ok = sprintOrderPick.every((v, idx) => v === idx);
+            answerSprint(ok, -3, card.steps.join(' → '));
+          }
+        });
+      });
+    }
 
-    sprintTimerIv = setInterval(() => {
-      if (sprintAnswered || activeMode !== 'sprint') { clearInterval(sprintTimerIv); return; }
-      sprintTimeLeft = Math.max(0, +(sprintTimeLeft - 0.1).toFixed(1));
-      const fill = document.getElementById('sprint-timer-fill');
-      const clk = document.getElementById('sprint-clock');
-      if (fill) {
-        fill.style.width = `${(sprintTimeLeft / sprintCardMaxTime) * 100}%`;
-        fill.classList.toggle('danger', sprintTimeLeft <= 6);
-      }
-      if (clk) clk.textContent = `⏱️ ${sprintTimeLeft.toFixed(1)}s`;
-      if (sprintTimeLeft <= 0) {
-        clearInterval(sprintTimerIv);
-        answerSprint(-1);
-      }
-    }, 100);
+    if (timerMode !== 'off') {
+      sprintTimerIv = setInterval(() => {
+        if (sprintAnswered || activeMode !== 'sprint') { clearInterval(sprintTimerIv); return; }
+        sprintTimeLeft = Math.max(0, +(sprintTimeLeft - 0.1).toFixed(1));
+        const fill = document.getElementById('sprint-timer-fill');
+        const clk = document.getElementById('sprint-clock');
+        if (fill) {
+          fill.style.width = `${(sprintTimeLeft / sprintCardMaxTime) * 100}%`;
+          fill.classList.toggle('danger', sprintTimeLeft <= 5);
+        }
+        if (clk) clk.textContent = `⏱️ ${sprintTimeLeft.toFixed(1)}s`;
+        if (sprintTimeLeft <= 0) {
+          clearInterval(sprintTimerIv);
+          answerSprint(false, -1);
+        }
+      }, 100);
+    }
   }
 
-  function answerSprint(chosenIdx) {
+  function answerSprint(ok, chosenPos = -1, expectedHint = '') {
     if (sprintAnswered) return;
     sprintAnswered = true;
     if (sprintTimerIv) clearInterval(sprintTimerIv);
 
     const card = sprintPool[sprintIdx];
-    const ok = chosenIdx === card.ans;
     const st = State.get();
     st.sprintTotal += 1;
     State.markDailyActivity();
 
-    document.querySelectorAll('.sprint-opt').forEach((btn, i) => {
-      btn.disabled = true;
-      if (i === card.ans) btn.classList.add('correct');
-      else if (i === chosenIdx) btn.classList.add('wrong');
-    });
+    if (card.format === 'cmd' || card.format === 'output') {
+      document.querySelectorAll('.sprint-opt').forEach((btn) => {
+        btn.disabled = true;
+        const orig = parseInt(btn.dataset.orig, 10);
+        const pos = parseInt(btn.dataset.pos, 10);
+        if (orig === card.ans) btn.classList.add('correct');
+        else if (pos === chosenPos) btn.classList.add('wrong');
+      });
+    }
 
     if (ok) {
       sprintCombo += 1;
       sprintSessionScore += 1;
       st.sprintCorrect += 1;
       if (sprintCombo > st.sprintBestCombo) st.sprintBestCombo = sprintCombo;
-      // Fever Mode strictly by accuracy streak, never blind speed!
-      const bonus = sprintCombo >= 5 ? 60 : sprintCombo >= 3 ? 40 : 25;
+      const bonus = sprintCombo >= 5 ? 50 : sprintCombo >= 3 ? 35 : 20;
       SoundFX.sprintCorrect(sprintCombo);
-      State.addXP(bonus, `+${bonus} XP${sprintCombo >= 5 ? ' 🔥 SEQUÊNCIA x3!' : ''}`, sprintCombo >= 3);
-      if (sprintCombo === 5) launchConfetti(70);
+      State.addXP(bonus, `+${bonus} XP`, sprintCombo >= 3, card.stage === 'sre');
+      if (sprintCombo === 5) launchConfetti(60);
     } else {
       sprintCombo = 0;
       SoundFX.error();
-      // Carta errada volta no final da sessão!
-      if (!card._requeued) {
-        sprintPool.push(Object.assign({}, card, { _requeued: true }));
+      // Re-insere mais adiante (nunca imediatamente na próxima carta!)
+      if (!card._requeued && sprintPool.length - sprintIdx > 1) {
+        const insertAt = Math.min(sprintPool.length, sprintIdx + 3);
+        sprintPool.splice(insertAt, 0, Object.assign({}, card, { _requeued: true }));
       }
     }
     State.save();
@@ -598,9 +733,10 @@ document.addEventListener('DOMContentLoaded', () => {
       <div class="sprint-feedback ${ok ? 'ok' : 'bad'}">
         <div style="flex:1">
           <div style="font-weight:800;margin-bottom:3px;color:${ok ? 'var(--green)' : 'var(--red)'}">
-            ${ok ? '✅ NA MOSCA! Fixando o porquê:' : chosenIdx === -1 ? '⏱️ Tempo esgotado — esta carta voltará no fim da sessão!' : '❌ Quase — esta carta voltará no fim da sessão para você fixar:'}
+            ${ok ? '✅ CORRETO!' : chosenPos === -1 ? '⏱️ Tempo esgotado!' : '❌ Atenção ao conceito:'}
           </div>
-          <div style="font-size:12.5px;color:var(--text-secondary)">${esc(card.exp)}</div>
+          ${!ok && expectedHint ? `<div style="font-size:12px;color:#fde68a;margin-bottom:3px;"><strong>Esperado:</strong> <code>${esc(expectedHint)}</code></div>` : ''}
+          <div style="font-size:12.5px;color:var(--text-secondary)">${esc(card.explain)}</div>
         </div>
         <button class="btn-primary-big" id="btn-sprint-next">Próxima [Enter] ➔</button>
       </div>`;
@@ -611,14 +747,14 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* =================================================================
-     VIEW 3: CAÇA AO BUG (ETIQUETAS POR TIPO DE ERRO + IMPACTO + REGRA)
+     VIEW 3: CAÇA AO BUG (30 DESAFIOS SEM SPOILERS + DICAS PROGRESSIVAS)
      ================================================================= */
   function renderBugHunt() {
     const st = State.get();
     const solvedCount = Object.keys(st.solvedBugs).length;
     document.getElementById('bughunt-progress').textContent = `${solvedCount} / ${BUG_HUNTS.length} resolvidos`;
 
-    const filtered = bugTypeFilter === 'all' ? BUG_HUNTS : BUG_HUNTS.filter((b) => b.errorType === bugTypeFilter);
+    const filtered = bugTypeFilter === 'all' ? BUG_HUNTS : BUG_HUNTS.filter((b) => b.errorType === bugTypeFilter || b.category === bugTypeFilter);
     if (!filtered.some((b) => b.id === activeBugId) && filtered.length) {
       activeBugId = filtered[0].id;
     }
@@ -629,7 +765,7 @@ document.addEventListener('DOMContentLoaded', () => {
       return `
         <button class="bug-list-item ${b.id === activeBugId ? 'active' : ''} ${done ? 'solved' : ''}" data-bug-id="${b.id}">
           <span>${done ? '✅' : '🔍'}</span>
-          <span>${esc(b.title)}</span>
+          <span><code style="font-size:10px;opacity:0.7;">${b.id}</code> ${esc(b.title)}</span>
         </button>`;
     }).join('');
 
@@ -637,6 +773,7 @@ document.addEventListener('DOMContentLoaded', () => {
       btn.addEventListener('click', () => {
         activeBugId = btn.dataset.bugId;
         bugAnswered = false;
+        bugHintStep = 0;
         renderBugHunt();
       });
     });
@@ -644,19 +781,19 @@ document.addEventListener('DOMContentLoaded', () => {
     const bug = filtered.find((b) => b.id === activeBugId) || filtered[0];
     if (!bug) return;
     const bIdx = filtered.indexOf(bug);
-    const linkedLesson = LESSONS.find((l) => l.id === bug.lessonId);
+    const linkedIds = bug.relatedMissionIds || [bug.lessonId];
 
     const stage = document.getElementById('bughunt-stage');
     stage.innerHTML = `
       <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:8px;">
-        <span class="mission-num-pill">Bug #${bIdx + 1} de ${filtered.length}</span>
-        <span class="mission-tag-pill">${esc(bug.errorType)}</span>
-        <span class="pill-mini pill-rhcsa">Etapa ${bug.stage}</span>
+        <span class="mission-num-pill">${esc(bug.id)} · #${bIdx + 1}/${filtered.length}</span>
+        <span class="mission-tag-pill">${esc(bug.category)}</span>
+        <span class="pill-mini ${bug.riskLevel === 'high' ? 'pill-crit' : 'pill-rhcsa'}">Risco: ${esc(bug.riskLevel)}</span>
         <span class="mission-xp-pill">+45 XP</span>
-        ${linkedLesson ? `<button class="prereq-link done" id="btn-bug-goto-lesson">🏋️ Ir p/ Missão: ${esc(linkedLesson.title.slice(0, 30))}</button>` : ''}
+        ${linkedIds.map((mid) => `<button class="prereq-link done" data-goto-mission="${mid}">🏋️ ${esc(mid)}</button>`).join('')}
       </div>
       <h3 style="font-size:17px;margin-bottom:6px;">${esc(bug.title)}</h3>
-      <p style="color:var(--text-secondary);font-size:13px;">${esc(bug.scenario)}</p>
+      <p style="color:var(--text-secondary);font-size:13px;margin-bottom:10px;">${esc(bug.scenario)}</p>
       <div class="bug-code-block">
         ${bug.lines.map((line, i) => `
           <button class="bug-code-line" data-line="${i}">
@@ -664,12 +801,25 @@ document.addEventListener('DOMContentLoaded', () => {
             <span>${esc(line)}</span>
           </button>`).join('')}
       </div>
-      <div id="bug-result-slot" style="font-size:12.5px;color:var(--text-muted);">👆 Clique diretamente na linha que contém o erro/pegadinha.</div>
+      <div style="display:flex;gap:8px;margin:10px 0;flex-wrap:wrap;">
+        <button class="btn-scaffold btn-hint" id="btn-bug-hint1">💡 Dica 1</button>
+        <button class="btn-scaffold btn-hint2" id="btn-bug-hint2">🧭 Dica 2</button>
+      </div>
+      <div id="bug-hint-slot" style="font-size:12.5px;color:#fcd34d;margin-bottom:8px;"></div>
+      <div id="bug-result-slot" style="font-size:12.5px;color:var(--text-muted);">👆 Clique na linha que introduz o erro/pegadinha principal.</div>
     `;
 
-    document.getElementById('btn-bug-goto-lesson')?.addEventListener('click', () => {
-      switchMode('lab');
-      loadLesson(bug.lessonId);
+    stage.querySelectorAll('[data-goto-mission]').forEach((b) => {
+      b.addEventListener('click', () => { switchMode('lab'); loadLesson(b.dataset.gotoMission); });
+    });
+
+    document.getElementById('btn-bug-hint1')?.addEventListener('click', () => {
+      bugHintStep = Math.max(bugHintStep, 1);
+      document.getElementById('bug-hint-slot').innerHTML = `💡 <strong>Dica 1:</strong> ${esc(bug.hint1)}`;
+    });
+    document.getElementById('btn-bug-hint2')?.addEventListener('click', () => {
+      bugHintStep = 2;
+      document.getElementById('bug-hint-slot').innerHTML = `🧭 <strong>Dica 2:</strong> ${esc(bug.hint2)}`;
     });
 
     stage.querySelectorAll('.bug-code-line').forEach((btn) => {
@@ -684,168 +834,215 @@ document.addEventListener('DOMContentLoaded', () => {
           State.save();
           SoundFX.missionWin(true);
           if (firstTime) {
-            State.addXP(45, '+45 XP 🔍 BUG CAÇADO!', true);
+            State.addXP(45, '+45 XP 🔍 BUG ENCONTRADO!', true);
             State.bumpDaily();
-            launchConfetti(45);
+            launchConfetti(40);
           }
           renderHUD();
           document.getElementById('bughunt-progress').textContent = `${Object.keys(st.solvedBugs).length} / ${BUG_HUNTS.length} resolvidos`;
           document.getElementById('bug-result-slot').innerHTML = `
             <div class="sprint-feedback ok">
               <div style="flex:1">
-                <div style="font-weight:800;color:var(--green);margin-bottom:5px;">✅ BUG ENCONTRADO! (${esc(bug.errorType)})</div>
-                <div style="font-size:12.3px;color:#fca5a5;margin-bottom:5px;"><strong>💥 O que acontece em produção:</strong> ${esc(bug.prodImpact)}</div>
-                <div style="font-size:12.5px;color:var(--text-primary);margin-bottom:5px;"><strong>🛠️ Forma correta:</strong> <code>${esc(bug.fix)}</code></div>
-                <div style="font-size:12.3px;color:#fde68a;"><strong>⭐ Regra de ouro em 1 frase:</strong> ${esc(bug.goldenRule)}</div>
+                <div style="font-weight:800;color:var(--green);margin-bottom:5px;">✅ BUG IDENTIFICADO! (${esc(bug.bugLocation)})</div>
+                <div style="font-size:12.3px;color:#fca5a5;margin-bottom:4px;"><strong>💥 Impacto:</strong> ${esc(bug.impact)}</div>
+                <div style="font-size:12.3px;color:var(--text-primary);margin-bottom:4px;"><strong>🛠️ Correção segura:</strong> <code>${esc(bug.correctedSnippet)}</code></div>
+                <div style="font-size:12.2px;color:var(--text-secondary);margin-bottom:4px;"><strong>📘 Por quê:</strong> ${esc(bug.explanation)}</div>
+                <div style="font-size:12.2px;color:#fde68a;"><strong>⭐ Regra de ouro:</strong> ${esc(bug.goldenRule)}</div>
               </div>
               ${bIdx < filtered.length - 1 ? '<button class="btn-primary-big" id="btn-next-bug">Próximo Bug ➔</button>' : ''}
             </div>`;
           document.getElementById('btn-next-bug')?.addEventListener('click', () => {
             activeBugId = filtered[bIdx + 1].id;
             bugAnswered = false;
+            bugHintStep = 0;
             renderBugHunt();
           });
         } else {
           btn.classList.add('bug-miss');
-          st.bugTypeMisses[bug.errorType] = (st.bugTypeMisses[bug.errorType] || 0) + 1;
+          st.bugTypeMisses[bug.category] = (st.bugTypeMisses[bug.category] || 0) + 1;
           State.save();
           SoundFX.error();
-          document.getElementById('bug-result-slot').innerHTML = '<span style="color:#fca5a5;">❌ Essa linha está certa (ou é só consequência). Procure a linha que causa o erro!</span>';
+          document.getElementById('bug-result-slot').innerHTML = '<span style="color:#fca5a5;">❌ Essa linha não é a causa principal. Use Dica 1 se precisar!</span>';
         }
       });
     });
   }
 
   /* =================================================================
-     VIEW 4: COLA DE GUERRA, RADAR 4 ESTADOS, CADERNO DE ERROS & GUIA
+     VIEW 4: RADAR DUPLO (EX200 vs COMPLEMENTAR + SRE) · 10 COLAS · LIB
      ================================================================= */
   function renderCheatsheet() {
     const st = State.get();
-    const { score, counts } = State.estimateRhcsaScore();
-    const pct = Math.round((score / 300) * 100);
+    const ex = State.getEx200Radar();
+    const comp = State.getComplementaryRadar();
+    const sre = State.getSreTrackStats();
     const grid = document.getElementById('cheatsheet-content');
     const topErrors = State.getTopErrors(8);
 
-    const radarCard = `
+    // A. Cobertura EX200 (Separada + Disclaimer Claro)
+    const radarEx200 = `
       <div class="cheat-card full highlight-green">
-        <h3>🎓 Radar de Prontidão RHCSA V10 (EX200) — Nota 0 a 300 (Corte: 210)</h3>
-        <div style="display:flex;justify-content:space-between;align-items:center;font-size:13px;flex-wrap:wrap;gap:8px;">
-          <span>Mede <strong>objetivos realmente fixados</strong> (não apenas missões abertas):</span>
-          <strong style="font-family:var(--font-mono);font-size:16px;color:${score >= 210 ? 'var(--green)' : 'var(--amber)'}">${score} / 300 (${pct}%)</strong>
-        </div>
+        <h3>🎓 A. Cobertura Oficial EX200 (RHEL 10) — ${ex.totalObjectives} Missões Mapeadas</h3>
+        <p style="font-size:12px;color:#fde68a;margin-bottom:8px;">
+          ℹ️ <strong>Índice interno de progresso do Penguin Gym (${ex.score}/300)</strong> — não é a pontuação oficial do exame Red Hat. Separa objetivos EX200 de conteúdo complementar.
+        </p>
         <div class="rhcsa-meter-track">
-          <div class="rhcsa-meter-fill" style="width:${pct}%"></div>
-          <div class="rhcsa-pass-line" title="Linha de corte: 210/300 (70%)"></div>
+          <div class="rhcsa-meter-fill" style="width:${Math.round((ex.score / 300) * 100)}%"></div>
         </div>
         <div class="radar-4states">
-          <div class="r4-box"><div class="r4-num" style="color:var(--text-muted)">${counts.unseen}</div><div class="r4-lbl">○ Não vistos (0%)</div></div>
-          <div class="r4-box"><div class="r4-num" style="color:var(--amber)">${counts.assisted}</div><div class="r4-lbl">✓ Com Solução (45%)</div></div>
-          <div class="r4-box"><div class="r4-num" style="color:var(--sky)">${counts.clean}</div><div class="r4-lbl">★ Sem ajuda (80%)</div></div>
-          <div class="r4-box"><div class="r4-num" style="color:var(--green)">${counts.fixed}</div><div class="r4-lbl">🧠 Fixados 3× SRS (100%)</div></div>
+          <div class="r4-box"><div class="r4-num" style="color:var(--text-muted)">${ex.counts.unseen + (ex.counts.validate_prior || 0)}</div><div class="r4-lbl">○ Não iniciado</div></div>
+          <div class="r4-box"><div class="r4-num" style="color:var(--amber)">${ex.counts.assisted}</div><div class="r4-lbl">✓ Assistido</div></div>
+          <div class="r4-box"><div class="r4-num" style="color:var(--sky)">${ex.counts.clean + (ex.counts.reviewing || 0)}</div><div class="r4-lbl">★ Executado sem ajuda</div></div>
+          <div class="r4-box"><div class="r4-num" style="color:var(--green)">${ex.counts.fixed}</div><div class="r4-lbl">🧠 Retido em revisão</div></div>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px;margin-top:10px;">
+          ${ex.byObjective.map((o) => `
+            <div style="background:rgba(15,23,42,0.55);border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11.8px;">
+              <div style="font-weight:700;color:var(--text-primary);margin-bottom:3px;">${esc(o.title)}</div>
+              <div style="display:flex;justify-content:space-between;color:var(--text-secondary);">
+                <span>Sem ajuda: <strong>${o.doneClean}/${o.total}</strong> · Retidos: <strong>${o.retained}</strong></span>
+                <span style="opacity:0.7;">${o.missions.slice(0, 4).join(', ')}</span>
+              </div>
+            </div>`).join('')}
         </div>
       </div>`;
 
+    // B. Administração Linux Complementar + C. Especialização SRE (Separadas!)
+    const radarCompAndSre = `
+      <div class="cheat-card">
+        <h3>🐧 B. Administração Linux Complementar (${comp.done}/${comp.total})</h3>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
+          ACLs, chattr, dd, flock, tcpdump, sysctl, snapshots, strace, readelf, logrotate e bosses de produção (não distorce a cobertura EX200!).
+        </p>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;font-size:12px;">
+          <span>○ Não iniciadas: <strong>${comp.counts.unseen}</strong></span>
+          <span>✓ Assistidas: <strong>${comp.counts.assisted}</strong></span>
+          <span>★ Sem ajuda: <strong>${comp.counts.clean + (comp.counts.reviewing || 0)}</strong></span>
+          <span>🧠 Retidas: <strong>${comp.counts.fixed}</strong></span>
+        </div>
+      </div>
+      <div class="cheat-card">
+        <h3>☕ C. Especialização Opcional SRE/Middleware (${sre.done}/${sre.total})</h3>
+        <p style="font-size:12px;color:var(--text-secondary);margin-bottom:8px;">
+          Hardware/SMART, JBoss/WildFly, JVM Thread Dumps, TLS/Keystore e Plantão 03h (E01–E05) — <strong>trilha totalmente isolada</strong>.
+        </p>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:12.5px;">
+          <span>Sem ajuda: <strong>${sre.clean}/${sre.total}</strong> · SRE XP: <strong>${sre.sreXp}</strong></span>
+          <button class="btn-nav" id="btn-open-sre-track">Abrir Trilha SRE ➔</button>
+        </div>
+      </div>`;
+
+    // Caderno de Erros Deduplicado
     const errorCard = `
       <div class="cheat-card full">
-        <h3>📓 Caderno de Erros Automático (Seus Padrões Registrados no Terminal)</h3>
+        <h3>📓 Caderno de Erros Deduplicado (${topErrors.length} padrões)</h3>
         ${topErrors.length === 0
-          ? '<p style="color:var(--text-muted);font-size:12.5px;">Nenhum erro recorrente registrado ainda — conforme você errar comandos no Terminal Lab (ex.: esquecer <code>--permanent</code>, usar <code>apt-get</code> no RHEL ou inverter <code>lvreduce</code>), seus padrões aparecem aqui automaticamente para revisão direcionada!</p>'
+          ? '<p style="color:var(--text-muted);font-size:12.5px;">Nenhum padrão de erro registrado ainda. Conforme ocorrerem erros técnicos no terminal (ex: <code>echo | crontab -</code>, <code>setsebool</code> sem <code>-P</code>, <code>apt</code> no RHEL), eles aparecem aqui deduplicados com missão relacionada!</p>'
           : topErrors.map((e) => `
               <div class="error-notebook-row">
                 <div>
                   <div style="font-weight:700;font-size:12.5px;color:#fca5a5;">[${esc(e.category)}] ${esc(e.label)}</div>
-                  <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">💡 <strong>Como evitar:</strong> ${esc(e.tip)}</div>
+                  <div style="font-size:12px;color:var(--text-secondary);margin-top:2px;">💡 <strong>Correção:</strong> ${esc(e.tip)}</div>
                 </div>
-                <span class="status-tag crit">${e.count}x</span>
+                <div style="display:flex;gap:6px;align-items:center;">
+                  <button class="prereq-link done" data-err-goto="${esc(e.relatedMissionId || 'M01')}">${esc(e.relatedMissionId || 'M01')}</button>
+                  <span class="status-tag crit">${e.count}x</span>
+                </div>
               </div>`).join('')}
       </div>`;
 
+    // 10 Colas de Guerra (Desbloqueio por etapa + Consulta livre sem apagar estado)
     const unlockBanner = `
       <div class="cheat-card full" style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;padding:10px 14px;">
-        <span style="font-size:12.5px;color:var(--text-secondary);">🔐 <strong>Regra Pedagógica:</strong> cada Cola de Guerra desbloqueia ao iniciar/concluir sua etapa para não virar muleta. Em emergência real no trabalho? Libere todas ao lado.</span>
-        <button class="btn-nav" id="btn-toggle-unlock-cheats">${st.unlockAllCheats ? '🔒 Voltar ao Desbloqueio Progressivo' : '🔓 Liberar Todas (Consulta de Plantão)'}</button>
+        <span style="font-size:12.5px;color:var(--text-secondary);">🔐 <strong>10 Colas de Guerra:</strong> desbloqueiam ao concluir a etapa — ou ative a consulta livre (não apaga o estado de desbloqueio!).</span>
+        <button class="btn-nav" id="btn-toggle-unlock-cheats">${st.unlockAllCheats ? '🔒 Voltar ao Modo Progressivo' : '🔓 Consulta Livre (Todas as 10 Colas)'}</button>
       </div>`;
 
     const cardsHtml = CHEATSHEET_CARDS.map((c) => {
-      const stageId = `stage${c.stageReq}`;
-      const stageHasProgress = st.unlockAllCheats || State.getStageStats(stageId).doneAll > 0 || st.placementStage >= c.stageReq;
-      if (!stageHasProgress) {
+      const stageStats = State.getStageStats(c.stage);
+      const unlocked = st.unlockAllCheats || stageStats.completed || stageStats.doneCore > 0;
+      if (!unlocked) {
         return `
           <div class="cheat-card cheat-locked">
-            <h3>🔒 ${c.title}</h3>
-            <p style="font-size:12.5px;color:var(--text-muted);margin-top:6px;">Conclua pelo menos 1 missão da <strong>Etapa ${c.stageReq}</strong> para desbloquear esta cola (ou clique em "Liberar Todas" acima para consulta de plantão).</p>
+            <h3>🔒 ${esc(c.title)}</h3>
+            <p style="font-size:12.5px;color:var(--text-muted);margin-top:6px;">Avance na etapa correspondente para desbloquear (ou ative Consulta Livre acima).</p>
           </div>`;
       }
       return `
-        <div class="cheat-card ${c.cls}">
-          <h3>${c.title}</h3>
-          <pre>${esc(c.pre)}</pre>
+        <div class="cheat-card">
+          <h3>${esc(c.title)}</h3>
+          <div style="font-size:12px;line-height:1.5;display:grid;gap:5px;margin-top:6px;">
+            <div><strong>🎯 Quando usar:</strong> ${esc(c.whenToUse)}</div>
+            <div><strong>👁️ Diagnóstico inicial:</strong> <code>${esc(c.initialDiagnosis)}</code></div>
+            <div><strong>🛠️ Comandos &amp; arquivos:</strong> <pre style="margin:3px 0;white-space:pre-wrap;">${esc(c.commandsAndFiles)}</pre></div>
+            <div><strong>🛡️ Sequência segura:</strong> ${esc(c.safeSequence)}</div>
+            <div><strong>✅ Como provar:</strong> ${esc(c.howToProve)}</div>
+            <div style="color:#fca5a5;"><strong>⚠️ Pegadinhas:</strong> ${esc(c.commonTraps)}</div>
+            <div style="color:#93c5fd;"><strong>↩️ Como desfazer:</strong> ${esc(c.howToUndo)}</div>
+            <div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px;">
+              ${(c.manLinks || []).map((m) => `<span class="cmd-tag">man ${esc(m)}</span>`).join('')}
+            </div>
+          </div>
         </div>`;
     }).join('');
 
+    // Biblioteca Buscável Organizada por Objetivo (Seção 10.3)
     const cmdLibHtml = `
       <div class="cheat-card full">
-        <h3>📚 Biblioteca de Comandos RHEL 10 — Com "Quando Usar" &amp; "Pegadinha"</h3>
+        <h3>📚 Biblioteca Buscável por Objetivo (RHEL 10)</h3>
         <div class="cmd-lib-controls">
-          <input type="text" id="cmd-lib-search" class="cmd-lib-search" placeholder="🔍 Filtrar por comando, situação ou pegadinha (ex: rpm, dns, ss, chattr, rd.break, flock)..." autocomplete="off" />
-          <span class="cmd-lib-count" id="cmd-lib-count">${(COMMAND_LIBRARY || []).length} comandos</span>
+          <input type="text" id="cmd-lib-search" class="cmd-lib-search" placeholder="🔍 Filtrar por objetivo, comando, exemplo, erro comum ou missão (ex: M61, selinux, vfat, flock)..." autocomplete="off" />
+          <span class="cmd-lib-count" id="cmd-lib-count">${(COMMAND_LIBRARY || []).length} registros</span>
         </div>
         <div class="cmd-lib-scroll">
           <table class="cheat-table">
-            <thead><tr><th>Etapa</th><th>Comando (RHEL 10)</th><th>Quando usar</th><th>⚠️ Pegadinha</th></tr></thead>
+            <thead><tr><th>Objetivo</th><th>Comando</th><th>Quando usar &amp; Exemplo</th><th>Saída esperada</th><th>⚠️ Erro comum &amp; Risco</th><th>Missão / Doc</th></tr></thead>
             <tbody id="cmd-lib-tbody"></tbody>
           </table>
         </div>
       </div>`;
 
-    const pdfFixes = `
-      <div class="cheat-card full highlight-red">
-        <h3>⚠️ Auditoria dos PDFs — 10 Erros &amp; Pegadinhas Já Corrigidos Neste App</h3>
-        <table class="cheat-table">
-          <thead><tr><th>Questão</th><th>Erro no PDF</th><th>Comando Corrigido (RHEL 10)</th></tr></thead>
-          <tbody>
-            <tr><td>Q6 (Cron)</td><td><code>systemctl enable cronie</code></td><td><code>systemctl enable --now crond</code> (e <code>cron.allow</code> anula <code>cron.deny</code>)</td></tr>
-            <tr><td>Q12 (Umask)</td><td><code>umask 277</code> só na sessão</td><td><code>echo "umask 277" &gt;&gt; /home/john/.bashrc</code> + testar com <code>su - john</code></td></tr>
-            <tr><td>Q13 (Timer)</td><td><code>log_capture.sh</code> / habilitar <code>.service</code></td><td>Nome exato <code>log_capture</code> + habilitar só o <code>.timer</code> (<code>Persistent=true</code>)</td></tr>
-            <tr><td>Q3 (HTTPD 82)</td><td>Faltou <code>restorecon</code> no PDF 2</td><td><code>semanage port</code> + <code>firewall-cmd --permanent --reload</code> + <code>restorecon -Rv</code></td></tr>
-            <tr><td>Q17/Q19 (fstab)</td><td><code>/dev/sdb1</code> no fstab</td><td>Sempre <code>UUID=</code> (<code>blkid</code>) + <code>systemctl daemon-reload</code> antes de <code>mount -a</code></td></tr>
-            <tr><td>Q8 (Find)</td><td><code>find / -size +30k</code> no PDF 1</td><td>Caminho exato: <code>find /usr/bin -size +30k -size -50k</code></td></tr>
-            <tr><td>Q1 (Rede)</td><td><code>nmcli con down</code> via SSH / <code>ifcfg</code></td><td>Formato <strong>keyfile</strong> + <code>nmcli con up</code> direto após <code>nmcli con mod</code></td></tr>
-            <tr><td>Q5 (AutoFS)</td><td>Chamar <code>/rhome</code> de "Direct Map"</td><td>É <strong>Mapa Indireto</strong>; crie <code>/etc/auto.rhome</code> (mapa direto usa <code>/-</code>)</td></tr>
-            <tr><td>Q10 (Senha)</td><td>Typo <code>Compeedel@124</code> no PDF 2</td><td>Conferir caractere por caractere: <code>Compedel@124</code></td></tr>
-            <tr><td>Q21 (Flatpak)</td><td>Rodar como root (instala <code>--system</code>)</td><td><code>su - student</code> + <code>flatpak ... --user</code></td></tr>
-          </tbody>
-        </table>
-      </div>`;
+    grid.innerHTML = radarEx200 + radarCompAndSre + errorCard + unlockBanner + cardsHtml + cmdLibHtml;
 
-    grid.innerHTML = radarCard + errorCard + unlockBanner + cardsHtml + cmdLibHtml + pdfFixes;
-
+    document.getElementById('btn-open-sre-track')?.addEventListener('click', () => {
+      switchMode('lab');
+      loadLesson('E01');
+    });
     document.getElementById('btn-toggle-unlock-cheats')?.addEventListener('click', () => {
       st.unlockAllCheats = !st.unlockAllCheats;
       State.save();
       renderCheatsheet();
+    });
+    grid.querySelectorAll('[data-err-goto]').forEach((b) => {
+      b.addEventListener('click', () => { switchMode('lab'); loadLesson(b.dataset.errGoto); });
     });
 
     const renderCmdRows = (q = '') => {
       const needle = q.trim().toLowerCase();
       const rows = (COMMAND_LIBRARY || []).filter((r) =>
         !needle ||
-        r.cat.toLowerCase().includes(needle) ||
+        r.objective.toLowerCase().includes(needle) ||
         r.cmd.toLowerCase().includes(needle) ||
         r.when.toLowerCase().includes(needle) ||
-        r.trap.toLowerCase().includes(needle)
+        r.commonError.toLowerCase().includes(needle) ||
+        r.relatedMissionId.toLowerCase().includes(needle)
       );
       const tbody = document.getElementById('cmd-lib-tbody');
       const cnt = document.getElementById('cmd-lib-count');
-      if (cnt) cnt.textContent = `${rows.length} de ${(COMMAND_LIBRARY || []).length} comandos`;
+      if (cnt) cnt.textContent = `${rows.length} de ${(COMMAND_LIBRARY || []).length} registros`;
       if (tbody) {
         tbody.innerHTML = rows.map((r) => `
           <tr>
-            <td><span class="pill-mini pill-rhel">${esc(r.cat)}</span></td>
+            <td><span class="pill-mini pill-rhel">${esc(r.objective)}</span></td>
             <td><code>${esc(r.cmd)}</code></td>
-            <td>${esc(r.when)}</td>
-            <td style="color:#fca5a5;">${esc(r.trap)}</td>
-          </tr>`).join('') || '<tr><td colspan="4" style="color:var(--text-muted)">Nenhum comando encontrado.</td></tr>';
+            <td>${esc(r.when)}<br/><code style="font-size:11px;opacity:0.85;">${esc(r.example)}</code></td>
+            <td style="font-size:11.5px;color:#86efac;">${esc(r.expectedOutput)}</td>
+            <td style="color:#fca5a5;">${esc(r.commonError)} <span class="pill-mini pill-crit">${esc(r.risk)}</span></td>
+            <td><button class="prereq-link done" data-lib-goto="${esc(r.relatedMissionId)}">${esc(r.relatedMissionId)}</button><br/><small style="opacity:0.75;">${esc(r.docRef)}</small></td>
+          </tr>`).join('') || '<tr><td colspan="6" style="color:var(--text-muted)">Nenhum comando encontrado.</td></tr>';
+        tbody.querySelectorAll('[data-lib-goto]').forEach((b) => {
+          b.addEventListener('click', () => { switchMode('lab'); loadLesson(b.dataset.libGoto); });
+        });
       }
     };
     renderCmdRows('');
@@ -853,11 +1050,12 @@ document.addEventListener('DOMContentLoaded', () => {
   }
 
   /* =================================================================
-     MODAL: ETAPA 0 OPCIONAL — TESTE DE NÍVEL (10 PERGUNTAS)
+     MODAL: ETAPA 0 — DIAGNÓSTICO POR COMPETÊNCIAS (12 PERGUNTAS · SEÇÃO 4)
      ================================================================= */
   function openPlacementModal() {
     placementIdx = 0;
     placementScore = 0;
+    placementWrong = [];
     renderPlacementStep();
     document.getElementById('placement-modal').classList.remove('hidden');
   }
@@ -866,116 +1064,232 @@ document.addEventListener('DOMContentLoaded', () => {
     const box = document.getElementById('placement-content');
     const qs = PLACEMENT_QUESTIONS || [];
     if (placementIdx >= qs.length) {
-      const targetStage = placementScore >= 9 ? 9 : placementScore >= 7 ? 7 : placementScore >= 5 ? 5 : placementScore >= 3 ? 3 : 1;
-      const stageObj = CATEGORIES.find((c) => c.num === targetStage);
+      // Regra Seção 4: NÃO liberar salto cego só por nota; recomendar revisão por competência errada!
+      const earliestGapStage = placementWrong.length ? Math.min(...placementWrong.map((w) => w.stage)) : 1;
+      const msg = placementWrong.length === 0
+        ? 'Excelente base nos 12 fundamentos! Você pode iniciar na Etapa 1 em ritmo acelerado ou praticar diretamente nos cenários intermediários e simulados EX200.'
+        : `Você acertou ${placementScore}/${qs.length} — boa base geral, mas vale revisar <strong>${placementWrong.map((w) => esc(w.competency)).slice(0, 3).join(', ')}</strong> antes de avançar para etapas dependentes!`;
+
       box.innerHTML = `
-        <div style="text-align:center;padding:18px 10px;">
-          <div style="font-size:44px;margin-bottom:8px;">🧭</div>
-          <h3 style="margin-bottom:6px;">Resultado: ${placementScore} / ${qs.length} acertos!</h3>
-          <p style="color:var(--text-secondary);margin-bottom:16px;">
-            Recomendação: começar na <strong style="color:var(--green)">${esc(stageObj?.fullTitle || 'Etapa 1')}</strong>.<br/>
-            Todas as etapas anteriores continuam abertas na barra lateral para você revisar sempre que quiser!
-          </p>
+        <div style="padding:12px 6px;">
+          <div style="text-align:center;margin-bottom:14px;">
+            <div style="font-size:40px;margin-bottom:6px;">🧭</div>
+            <h3>Diagnóstico Concluído: ${placementScore} / ${qs.length}</h3>
+            <p style="color:var(--text-secondary);font-size:13px;max-width:560px;margin:6px auto 0;">${msg}</p>
+          </div>
+          ${placementWrong.length > 0 ? `
+            <div style="background:rgba(245,158,11,0.08);border:1px solid rgba(245,158,11,0.3);border-radius:10px;padding:10px 12px;margin-bottom:14px;">
+              <div style="font-weight:700;font-size:12.5px;color:#fcd34d;margin-bottom:6px;">🎯 Competências recomendadas para revisão (clique para ir direto):</div>
+              <div style="display:grid;gap:6px;">
+                ${placementWrong.map((w) => `
+                  <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:12px;">
+                    <div><strong>${esc(w.competency)}</strong> (Etapa ${w.stage}): ${esc(w.correctReason)}</div>
+                    <button class="prereq-link pending" data-place-goto="${esc(w.relatedMissionId)}">Ir p/ ${esc(w.relatedMissionId)}</button>
+                  </div>`).join('')}
+              </div>
+            </div>` : ''}
           <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
-            <button class="btn-primary-big" id="btn-placement-go">🚀 Ir para Etapa ${targetStage}</button>
-            <button class="btn-nav" id="btn-placement-start1">Começar da Etapa 1 mesmo</button>
+            <button class="btn-primary-big" id="btn-placement-go">🚀 Começar na Etapa ${earliestGapStage}</button>
+            <button class="btn-nav" id="btn-placement-free">Modo Revisão Livre (M01)</button>
           </div>
         </div>`;
+
+      box.querySelectorAll('[data-place-goto]').forEach((b) => {
+        b.addEventListener('click', () => {
+          State.applyPlacementResult(earliestGapStage, placementWrong.map((w) => w.competency));
+          document.getElementById('placement-modal').classList.add('hidden');
+          loadLesson(b.dataset.placeGoto);
+        });
+      });
       document.getElementById('btn-placement-go')?.addEventListener('click', () => {
-        State.applyPlacementResult(targetStage);
+        State.applyPlacementResult(earliestGapStage, placementWrong.map((w) => w.competency));
         document.getElementById('placement-modal').classList.add('hidden');
         loadLesson(State.get().currentLessonId);
       });
-      document.getElementById('btn-placement-start1')?.addEventListener('click', () => {
-        State.applyPlacementResult(1);
+      document.getElementById('btn-placement-free')?.addEventListener('click', () => {
+        State.applyPlacementResult(1, placementWrong.map((w) => w.competency));
         document.getElementById('placement-modal').classList.add('hidden');
-        loadLesson('e1-identidade');
+        loadLesson('M01');
       });
       return;
     }
 
     const q = qs[placementIdx];
+    const shuffled = shuffleWithIndex(q.options || []);
     box.innerHTML = `
       <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <span class="mission-num-pill">Pergunta ${placementIdx + 1} de ${qs.length}</span>
-        <span class="pill-mini pill-rhcsa">Etapa ${q.stage}</span>
+        <span class="pill-mini pill-rhcsa">${esc(q.competency)} · Etapa ${q.stage}</span>
       </div>
-      <div class="sprint-question" style="font-size:14.5px;margin-bottom:12px;">${q.q}</div>
+      <div class="sprint-question" style="font-size:14.5px;margin-bottom:12px;">${esc(q.q)}</div>
       <div class="sprint-options">
-        ${q.opts.map((o, i) => `
-          <button class="sprint-opt placement-opt" data-idx="${i}">
+        ${shuffled.map((entry, i) => `
+          <button class="sprint-opt placement-opt" data-orig="${entry.origIdx}">
             <span class="opt-key">${i + 1}</span>
-            <span>${esc(o)}</span>
+            <span>${esc(entry.item)}</span>
           </button>`).join('')}
-      </div>`;
+      </div>
+      <div id="placement-explain-slot" style="margin-top:10px;"></div>`;
 
     box.querySelectorAll('.placement-opt').forEach((btn) => {
       btn.addEventListener('click', () => {
-        if (parseInt(btn.dataset.idx, 10) === q.ans) placementScore += 1;
-        placementIdx += 1;
-        renderPlacementStep();
+        const orig = parseInt(btn.dataset.orig, 10);
+        const ok = orig === q.ans;
+        if (ok) placementScore += 1;
+        else placementWrong.push(q);
+        box.querySelectorAll('.placement-opt').forEach((b) => {
+          b.disabled = true;
+          if (parseInt(b.dataset.orig, 10) === q.ans) b.classList.add('correct');
+          else if (b === btn) b.classList.add('wrong');
+        });
+        document.getElementById('placement-explain-slot').innerHTML = `
+          <div class="sprint-feedback ${ok ? 'ok' : 'bad'}">
+            <div style="flex:1;font-size:12.2px;">
+              <strong>${ok ? '✅ Correto!' : '💡 Revisão recomendada:'}</strong> ${esc(q.correctReason)}<br/>
+              <span style="opacity:0.85;"><strong>Distratores:</strong> ${esc(q.distractorReasons)}</span>
+            </div>
+            <button class="btn-primary-big" id="btn-place-next">Próxima ➔</button>
+          </div>`;
+        document.getElementById('btn-place-next')?.addEventListener('click', () => {
+          placementIdx += 1;
+          renderPlacementStep();
+        });
       });
     });
   }
 
   /* =================================================================
-     BADGES & ERROR NOTEBOOK MODAL
+     MODAL: DAILY PING (3 PERGUNTAS CURTAS · NÃO-BLOQUEANTE · SEÇÃO 11.3)
+     ================================================================= */
+  function openDailyPingModal() {
+    const cmdCard = SPRINT_DRILLS.filter((d) => d.format === 'cmd')[Math.floor(Math.random() * 15)] || SPRINT_DRILLS[0];
+    const outCards = SPRINT_DRILLS.filter((d) => d.format === 'output');
+    const outCard = outCards[Math.floor(Math.random() * outCards.length)] || SPRINT_DRILLS[5];
+    const bugCard = BUG_HUNTS[Math.floor(Math.random() * BUG_HUNTS.length)];
+    const items = [
+      { kind: '⚡ 1/3 · Comando', id: cmdCard.id, q: cmdCard.q, options: cmdCard.options, ans: cmdCard.ans, explain: cmdCard.explain },
+      { kind: '📊 2/3 · Interpretar Saída', id: outCard.id, q: outCard.q, snippet: outCard.snippet, options: outCard.options, ans: outCard.ans, explain: outCard.explain },
+      { kind: '🔍 3/3 · Identificar Bug', id: bugCard.id, q: `${bugCard.title}: ${bugCard.scenario}`, options: bugCard.lines, ans: bugCard.bugLine, explain: `${bugCard.explanation} (${bugCard.goldenRule})` },
+    ];
+    let idx = 0;
+
+    const renderItem = () => {
+      const box = document.getElementById('daily-ping-content');
+      if (idx >= items.length) {
+        box.innerHTML = `
+          <div style="text-align:center;padding:20px;">
+            <div style="font-size:42px;margin-bottom:8px;">🔔✅</div>
+            <h3>Daily Ping Concluído!</h3>
+            <p style="color:var(--text-secondary);margin:8px 0 14px;">Retenção reforçada em 2 minutos. Bom treino no Terminal Lab!</p>
+            <button class="btn-primary-big" id="btn-dp-close">Voltar ao Terminal Lab</button>
+          </div>`;
+        document.getElementById('btn-dp-close')?.addEventListener('click', () => {
+          document.getElementById('daily-ping-modal').classList.add('hidden');
+          renderHUD();
+        });
+        return;
+      }
+      const it = items[idx];
+      const opts = it.kind.includes('Bug') ? it.options.map((item, origIdx) => ({ item: `Linha ${origIdx + 1}: ${item}`, origIdx })) : shuffleWithIndex(it.options);
+      box.innerHTML = `
+        <div style="margin-bottom:8px;"><span class="mission-num-pill">${it.kind}</span></div>
+        <div class="sprint-question" style="font-size:14px;margin-bottom:10px;">${esc(it.q)}</div>
+        ${it.snippet ? `<pre style="background:#080d17;border:1px solid var(--border);border-radius:8px;padding:8px 10px;font-size:11.5px;color:#93c5fd;margin-bottom:10px;">${esc(it.snippet)}</pre>` : ''}
+        <div class="sprint-options">
+          ${opts.map((e, i) => `<button class="sprint-opt dp-opt" data-orig="${e.origIdx}"><span class="opt-key">${i + 1}</span><span>${esc(e.item)}</span></button>`).join('')}
+        </div>
+        <div id="dp-fb" style="margin-top:10px;"></div>`;
+      box.querySelectorAll('.dp-opt').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const ok = parseInt(btn.dataset.orig, 10) === it.ans;
+          State.markDailyPingDone(it.id);
+          if (ok) State.addXP(20, '+20 XP 🔔 Daily Ping', false);
+          box.querySelectorAll('.dp-opt').forEach((b) => {
+            b.disabled = true;
+            if (parseInt(b.dataset.orig, 10) === it.ans) b.classList.add('correct');
+            else if (b === btn) b.classList.add('wrong');
+          });
+          document.getElementById('dp-fb').innerHTML = `
+            <div class="sprint-feedback ${ok ? 'ok' : 'bad'}">
+              <div style="flex:1;font-size:12.2px;"><strong>${ok ? '✅ Certo!' : '💡 Explicação:'}</strong> ${esc(it.explain)}</div>
+              <button class="btn-primary-big" id="btn-dp-next">Continuar ➔</button>
+            </div>`;
+          document.getElementById('btn-dp-next')?.addEventListener('click', () => { idx += 1; renderItem(); });
+        });
+      });
+    };
+
+    renderItem();
+    document.getElementById('daily-ping-modal').classList.remove('hidden');
+  }
+
+  /* =================================================================
+     BADGES, TELEMETRIA LOCAL & RELATÓRIO DE MIGRAÇÃO (SEÇÕES 13 & 16)
      ================================================================= */
   function openBadgesModal() {
     const st = State.get();
-    const { score, counts } = State.estimateRhcsaScore();
-    const unlockedCount = Object.keys(st.badges).length;
-    const topErrors = State.getTopErrors(5);
+    const ex = State.getEx200Radar();
+    const tel = State.getTelemetrySummary();
     const due = State.getDueReviews();
+    const mig = st.migrationReport;
 
     document.getElementById('badges-summary').textContent =
-      `${unlockedCount}/${State.BADGES.length} conquistas · ${State.getDominatedStagesCount()}/10 etapas dominadas · Nota RHCSA: ${score}/300`;
+      `${Object.keys(st.badges).length}/${State.BADGES.length} conquistas · ${State.getDominatedStagesCount()}/10 etapas · Taxa sem ajuda: ${tel.cleanRate}%`;
 
     const content = document.getElementById('badges-content');
     content.innerHTML = `
       <div class="rhcsa-meter-box">
-        <div style="display:flex;justify-content:space-between;font-weight:700;">
-          <span>🎓 Radar RHCSA V10 (Objetivos Fixados)</span>
-          <span style="color:${score >= 210 ? 'var(--green)' : 'var(--amber)'}">${score} / 300 ${score >= 210 ? '(APROVADO!)' : `(faltam ${210 - score} pts)`}</span>
+        <div style="display:flex;justify-content:space-between;font-weight:700;flex-wrap:wrap;gap:6px;">
+          <span>🎓 Índice Interno EX200 (não é nota oficial Red Hat)</span>
+          <span style="color:var(--sky)">${ex.score} / 300 (${ex.cleanPct}% sem ajuda)</span>
         </div>
-        <div class="rhcsa-meter-track">
-          <div class="rhcsa-meter-fill" style="width:${Math.round((score / 300) * 100)}%"></div>
-          <div class="rhcsa-pass-line"></div>
-        </div>
+        <div class="rhcsa-meter-track"><div class="rhcsa-meter-fill" style="width:${Math.round((ex.score / 300) * 100)}%"></div></div>
+      </div>
+
+      <div class="rhcsa-meter-box" style="margin-top:10px;">
+        <div style="font-weight:700;margin-bottom:6px;color:var(--sky);">📊 Telemetria Local de Aprendizagem (100% privada no navegador)</div>
         <div class="radar-4states">
-          <div class="r4-box"><div class="r4-num">${counts.unseen}</div><div class="r4-lbl">Não vistos</div></div>
-          <div class="r4-box"><div class="r4-num" style="color:var(--amber)">${counts.assisted}</div><div class="r4-lbl">Com ajuda</div></div>
-          <div class="r4-box"><div class="r4-num" style="color:var(--sky)">${counts.clean}</div><div class="r4-lbl">Sem ajuda</div></div>
-          <div class="r4-box"><div class="r4-num" style="color:var(--green)">${counts.fixed}</div><div class="r4-lbl">Fixados 3×</div></div>
+          <div class="r4-box"><div class="r4-num" style="color:var(--green)">${tel.cleanRate}%</div><div class="r4-lbl">Sucesso sem ajuda (${tel.cleanCount})</div></div>
+          <div class="r4-box"><div class="r4-num" style="color:var(--amber)">${tel.assistedCount}</div><div class="r4-lbl">Vitórias assistidas</div></div>
+          <div class="r4-box"><div class="r4-num">${tel.solutionReopens}</div><div class="r4-lbl">Aberturas de solução</div></div>
+          <div class="r4-box"><div class="r4-num">${tel.medianSec ? `${Math.round(tel.medianSec / 60)}m` : '—'}</div><div class="r4-lbl">Tempo mediano/missão</div></div>
         </div>
       </div>
 
-      ${due.length > 0 ? `
-        <div class="rhcsa-meter-box" style="margin-top:10px;">
-          <div style="font-weight:700;margin-bottom:6px;color:var(--amber);">🔁 Revisões Espaçadas Vencidas Hoje (${due.length})</div>
-          <div style="display:flex;gap:6px;flex-wrap:wrap;">
-            ${due.slice(0, 6).map((l) => `<button class="prereq-link pending" data-rev-id="${l.id}">🔁 ${esc(l.title.slice(0, 38))}</button>`).join('')}
+      ${mig ? `
+        <div class="rhcsa-meter-box" style="margin-top:10px;border-color:rgba(56,189,248,0.4);">
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+            <div style="font-size:12px;">
+              <strong>🔄 Migração v${mig.fromVersion} → v${mig.toVersion} concluída:</strong>
+              ${mig.migratedCount} missões preservadas · ${mig.splitPendingCount} divididas aguardando validação (🔎) · ${mig.skippedCount} ignoradas · XP preservado sem duplicação.
+            </div>
+            ${mig.canRollback ? '<button class="btn-nav" id="btn-rollback-mig">↩️ Rollback Migração</button>' : ''}
           </div>
         </div>` : ''}
 
-      ${topErrors.length > 0 ? `
+      ${due.length > 0 ? `
         <div class="rhcsa-meter-box" style="margin-top:10px;">
-          <div style="font-weight:700;margin-bottom:6px;color:#fca5a5;">📓 Caderno de Erros Automático (Top ${topErrors.length})</div>
-          ${topErrors.map((e) => `
-            <div class="error-notebook-row">
-              <div><strong>[${esc(e.category)}] ${esc(e.label)}</strong><br/><small style="color:var(--text-secondary)">💡 ${esc(e.tip)}</small></div>
-              <span class="status-tag crit">${e.count}x</span>
-            </div>`).join('')}
+          <div style="font-weight:700;margin-bottom:6px;color:var(--amber);">🔁 Revisões Pendentes (${due.length})</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;">
+            ${due.slice(0, 6).map((l) => `<button class="prereq-link pending" data-rev-id="${l.id}">🔁 ${l.id} · ${esc(l.title.slice(0, 30))}</button>`).join('')}
+          </div>
         </div>` : ''}
 
-      <div class="badges-grid" style="margin-top:12px;">
-        ${State.BADGES.map((b) => `
+      <div style="font-weight:700;margin-top:12px;font-size:13px;">🏆 Conquistas — Trilha Principal</div>
+      <div class="badges-grid" style="margin-top:6px;">
+        ${State.BADGES.filter((b) => b.track === 'core').map((b) => `
           <div class="badge-card ${st.badges[b.id] ? 'unlocked' : ''}">
             <div class="badge-ico">${b.ico}</div>
-            <div>
-              <div class="badge-name">${esc(b.name)}</div>
-              <div class="badge-desc">${esc(b.desc)}</div>
-            </div>
+            <div><div class="badge-name">${esc(b.name)}</div><div class="badge-desc">${esc(b.desc)}</div></div>
+          </div>`).join('')}
+      </div>
+
+      <div style="font-weight:700;margin-top:12px;font-size:13px;">☕ Conquistas — Especialização Opcional SRE/Middleware</div>
+      <div class="badges-grid" style="margin-top:6px;">
+        ${State.BADGES.filter((b) => b.track === 'sre').map((b) => `
+          <div class="badge-card ${st.badges[b.id] ? 'unlocked' : ''}">
+            <div class="badge-ico">${b.ico}</div>
+            <div><div class="badge-name">${esc(b.name)}</div><div class="badge-desc">${esc(b.desc)}</div></div>
           </div>`).join('')}
       </div>`;
 
@@ -985,6 +1299,12 @@ document.addEventListener('DOMContentLoaded', () => {
         switchMode('lab');
         loadLesson(btn.dataset.revId);
       });
+    });
+    document.getElementById('btn-rollback-mig')?.addEventListener('click', () => {
+      if (confirm('Deseja reverter a migração para o backup v2?')) {
+        State.rollbackMigration();
+        location.reload();
+      }
     });
 
     document.getElementById('badges-modal').classList.remove('hidden');
@@ -996,7 +1316,6 @@ document.addEventListener('DOMContentLoaded', () => {
   function switchMode(mode) {
     activeMode = mode;
     if (sprintTimerIv && mode !== 'sprint') clearInterval(sprintTimerIv);
-
     document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
     document.querySelectorAll('.view-container').forEach((v) => v.classList.remove('active'));
     document.getElementById(`view-${mode}`).classList.add('active');
@@ -1007,23 +1326,18 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mode === 'lab') document.getElementById('term-input')?.focus();
   }
 
-  document.querySelectorAll('.mode-btn').forEach((btn) => {
-    btn.addEventListener('click', () => switchMode(btn.dataset.mode));
-  });
-
-  // Clicking 0/300 RHCSA pill opens Radar RHCSA directly!
+  document.querySelectorAll('.mode-btn').forEach((btn) => btn.addEventListener('click', () => switchMode(btn.dataset.mode)));
   document.getElementById('hud-rhcsa')?.addEventListener('click', () => switchMode('cheatsheet'));
 
-  // Sprint mode toggles & stage filters
-  document.getElementById('btn-sprint-only-done')?.addEventListener('click', () => {
-    State.get().sprintOnlyDone = true;
-    State.save();
-    startSprint(sprintFilter);
-  });
-  document.getElementById('btn-sprint-all-open')?.addEventListener('click', () => {
-    State.get().sprintOnlyDone = false;
-    State.save();
-    startSprint(sprintFilter);
+  // Sprint mode, timer & filter listeners
+  document.getElementById('btn-sprint-only-done')?.addEventListener('click', () => { State.get().sprintOnlyDone = true; State.save(); startSprint(sprintFilter); });
+  document.getElementById('btn-sprint-all-open')?.addEventListener('click', () => { State.get().sprintOnlyDone = false; State.save(); startSprint(sprintFilter); });
+  ['off', 'normal', 'fast'].forEach((tm) => {
+    document.getElementById(`btn-timer-${tm}`)?.addEventListener('click', () => {
+      State.get().sprintTimerMode = tm;
+      State.save();
+      startSprint(sprintFilter);
+    });
   });
   document.querySelectorAll('#sprint-filters .filter-chip').forEach((btn) => {
     btn.addEventListener('click', () => {
@@ -1033,29 +1347,23 @@ document.addEventListener('DOMContentLoaded', () => {
     });
   });
 
-  // Bug Hunt error type filters
+  // Bug Hunt filters
   document.querySelectorAll('#bug-type-filters .filter-chip').forEach((btn) => {
     btn.addEventListener('click', () => {
       document.querySelectorAll('#bug-type-filters .filter-chip').forEach((b) => b.classList.remove('active'));
       btn.classList.add('active');
       bugTypeFilter = btn.dataset.btype;
       bugAnswered = false;
+      bugHintStep = 0;
       renderBugHunt();
     });
   });
 
-  // Inspector tabs
-  document.querySelectorAll('.insp-tab').forEach((btn) => {
-    btn.addEventListener('click', () => InspectorUI.setTab(btn.dataset.tab, sim));
-  });
+  // Inspector & search
+  document.querySelectorAll('.insp-tab').forEach((btn) => btn.addEventListener('click', () => InspectorUI.setTab(btn.dataset.tab, sim)));
+  document.getElementById('lesson-search')?.addEventListener('input', (e) => { searchQuery = e.target.value.trim(); renderSidebar(); });
 
-  // Search box
-  document.getElementById('lesson-search')?.addEventListener('input', (e) => {
-    searchQuery = e.target.value.trim();
-    renderSidebar();
-  });
-
-  // Progressive 3-Step Drawers
+  // Drawers
   function toggleDrawer(drawerId, btnId, marksSolution = false) {
     const el = document.getElementById(drawerId);
     const btn = document.getElementById(btnId);
@@ -1065,10 +1373,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (opening) {
       el.classList.remove('hidden');
       btn.classList.add('open');
-      if (marksSolution) openedSolution = true;
+      if (marksSolution) {
+        openedSolution = true;
+        State.recordSolutionOpen(currentLesson.id);
+      }
     }
   }
-
   document.getElementById('btn-hint-concept')?.addEventListener('click', () => toggleDrawer('drawer-hint-concept', 'btn-hint-concept', false));
   document.getElementById('btn-hint-cmds')?.addEventListener('click', () => toggleDrawer('drawer-hint-cmds', 'btn-hint-cmds', false));
   document.getElementById('btn-solution')?.addEventListener('click', () => toggleDrawer('drawer-solution', 'btn-solution', true));
@@ -1077,14 +1387,14 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Boss Variant button
   document.getElementById('btn-boss-variant')?.addEventListener('click', () => {
-    if (currentLesson && currentLesson.supportsVariant && generateBossVariant) {
-      const variant = generateBossVariant(currentLesson);
-      loadLesson(currentLesson.id, variant);
-      showToast('🎲', 'Nova Variante Gerada!', 'Valores sorteados para treinar sem decoreba!', 'badge');
+    if (currentLesson && currentLesson.hasVariants && generateBossVariant) {
+      const summary = generateBossVariant(currentLesson.id);
+      loadLesson(currentLesson.id);
+      showToast('🎲', 'Nova Variante Sorteada!', summary || 'Novos parâmetros gerados sem decoreba!', 'badge');
     }
   });
 
-  // Navigation buttons
+  // Navigation
   function goRelative(delta) {
     const idx = LESSONS.findIndex((l) => l.id === currentLesson.id);
     const next = LESSONS[idx + delta];
@@ -1095,40 +1405,37 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-banner-next')?.addEventListener('click', () => goRelative(1));
   document.getElementById('btn-term-reset')?.addEventListener('click', () => loadLesson(currentLesson.id));
 
-  // Jump from mission completion directly to its Caça ao Bug!
   document.getElementById('btn-banner-bug')?.addEventListener('click', (e) => {
     const bid = e.currentTarget.dataset.bugId;
-    if (bid) {
-      bugTypeFilter = 'all';
-      activeBugId = bid;
-      bugAnswered = false;
-      switchMode('bughunt');
-    }
+    if (bid) { bugTypeFilter = 'all'; activeBugId = bid; bugAnswered = false; bugHintStep = 0; switchMode('bughunt'); }
   });
 
-  // Due Reviews button
   document.getElementById('btn-due-reviews')?.addEventListener('click', () => {
     const due = State.getDueReviews();
     if (due.length) {
       switchMode('lab');
       loadLesson(due[0].id);
-      showToast('🔁', 'Revisão Espaçada!', `Refaça "${due[0].title}" sem abrir Solução para avançar para 🧠 Fixado!`, 'badge');
+      showToast('🔁', 'Revisão Espaçada!', `Refaça "${due[0].id} · ${due[0].title}" sem ajuda para reter!`, 'badge');
     }
   });
 
-  // Placement Modal events
+  // Modals: Daily Ping, Placement, Badges
+  document.getElementById('btn-daily-ping')?.addEventListener('click', openDailyPingModal);
+  document.getElementById('btn-dismiss-daily-ping')?.addEventListener('click', () => {
+    State.dismissDailyPingToday();
+    document.getElementById('daily-ping-modal').classList.add('hidden');
+    renderHUD();
+  });
+
   document.getElementById('btn-placement')?.addEventListener('click', openPlacementModal);
   document.getElementById('btn-skip-placement')?.addEventListener('click', () => {
     State.applyPlacementResult(1);
     document.getElementById('placement-modal').classList.add('hidden');
   });
 
-  // Topbar actions
   document.getElementById('btn-badges')?.addEventListener('click', openBadgesModal);
   document.getElementById('btn-close-badges')?.addEventListener('click', () => document.getElementById('badges-modal').classList.add('hidden'));
-  document.getElementById('badges-modal')?.addEventListener('click', (e) => {
-    if (e.target.id === 'badges-modal') e.target.classList.add('hidden');
-  });
+  document.getElementById('badges-modal')?.addEventListener('click', (e) => { if (e.target.id === 'badges-modal') e.target.classList.add('hidden'); });
 
   document.getElementById('btn-sound')?.addEventListener('click', () => {
     const st = State.get();
@@ -1148,14 +1455,14 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   document.getElementById('btn-reset-all')?.addEventListener('click', () => {
-    if (confirm('Deseja zerar todo o seu progresso, XP, Caderno de Erros e revisões SRS?')) {
+    if (confirm('Deseja zerar todo o seu progresso, XP, Caderno de Erros, Telemetria e revisões SRS?')) {
       State.resetAll();
       loadLesson(LESSONS[0].id);
-      showToast('🔄', 'Progresso Resetado', 'Começando limpo da Etapa 1!', 'ok');
+      showToast('🔄', 'Progresso Resetado', 'Começando limpo em M01!', 'ok');
     }
   });
 
-  // Global keyboard shortcuts
+  // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     if (activeMode === 'lab' && tag !== 'input' && tag !== 'textarea') {
@@ -1163,9 +1470,14 @@ document.addEventListener('DOMContentLoaded', () => {
         e.preventDefault();
         goRelative(1);
       }
-    } else if (activeMode === 'sprint') {
+    } else if (activeMode === 'sprint' && tag !== 'input') {
       if (['1', '2', '3', '4'].includes(e.key) && !sprintAnswered) {
-        answerSprint(parseInt(e.key, 10) - 1);
+        const card = sprintPool[sprintIdx];
+        if (card && (card.format === 'cmd' || card.format === 'output')) {
+          const pos = parseInt(e.key, 10) - 1;
+          const entry = sprintShuffledOpts[pos];
+          if (entry) answerSprint(entry.origIdx === card.ans, pos);
+        }
       } else if (e.key === 'Enter' && sprintAnswered) {
         sprintIdx += 1;
         renderSprintCard();
@@ -1173,7 +1485,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Init Terminal & Boot First Lesson!
+  // Init Terminal & Boot First Lesson
   TerminalUI.init(sim, () => {
     InspectorUI.render(sim);
     renderSteps(true);
@@ -1182,7 +1494,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
   loadLesson(currentLesson.id);
 
-  // Etapa 0 Opcional: oferece Teste de Nível na 1ª visita (pode pular em 1 clique!)
+  // Etapa 0 Opcional na 1ª visita (1 clique para pular!)
   if (!State.get().placementDone && Object.keys(State.get().completedLessons).length === 0) {
     openPlacementModal();
   }

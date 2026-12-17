@@ -28,7 +28,7 @@
               <span class="badge-rhel">RHEL 10</span>
               <span class="badge-advanced">TRILHA v2</span>
             </div>
-            <p class="brand-subtitle">10 Etapas por Dependência · Modelo Mental → Observar → Agir → Provar</p>
+            <p class="brand-subtitle">10 Etapas RHEL 10 (79 Core + 5 SRE) · Ritual O-A-P-P: Observar → Agir → Persistir → Provar</p>
           </div>
         </div>
       </div>
@@ -56,18 +56,21 @@
             <span>🎯</span>
             <span id="hud-daily-val">0/5</span>
           </div>
-          <button class="hud-pill rhcsa-pill clickable-pill" id="hud-rhcsa" title="Nota estimada do exame RHCSA EX200 (0 a 300 · aprovação 210), medida por objetivos fixados. Clique para ver o Radar!">
-            <span>🎓 RHCSA</span>
+          <button class="hud-pill rhcsa-pill clickable-pill" id="hud-rhcsa" title="Índice interno de progresso EX200 do Penguin Gym (0–300 — não é a pontuação oficial Red Hat). Clique para ver o Radar Duplo!">
+            <span>🎓 EX200</span>
             <span id="hud-rhcsa-val">0/300</span>
           </button>
         </div>
 
         <!-- Actions -->
         <div class="topbar-actions">
-          <button class="icon-btn" id="btn-placement" title="Etapa 0: Fazer/Refazer Teste de Nível (10 perguntas)">
+          <button class="icon-btn" id="btn-daily-ping" title="Daily Ping (3 perguntas curtas de revisão · opcional e não bloqueia o Lab)">
+            🔔
+          </button>
+          <button class="icon-btn" id="btn-placement" title="Etapa 0: Diagnóstico por Competências (12 perguntas · recomendação sem pular base)">
             🧭
           </button>
-          <button class="icon-btn" id="btn-badges" title="Conquistas, Caderno de Erros &amp; Revisões SRS">
+          <button class="icon-btn" id="btn-badges" title="Conquistas, Telemetria Local, Migração &amp; Caderno de Erros">
             🏆 <span id="hud-badges-count">0</span>
           </button>
           <button class="icon-btn active" id="btn-sound" title="Ativar/Desativar efeitos sonoros (WebAudio)">
@@ -123,21 +126,22 @@
       <!-- Progress summary + Due Reviews -->
       <div class="sidebar-progress-box">
         <div class="sp-row">
-          <span class="sp-label">Trilha RHEL 10</span>
-          <span class="sp-count" id="lab-progress-text">0/73 (0%)</span>
+          <span class="sp-label">Trilha Principal RHEL 10</span>
+          <span class="sp-count" id="lab-progress-text">0/79 (0%)</span>
         </div>
         <div class="sp-track">
           <div class="sp-fill" id="lab-progress-fill" style="width: 0%"></div>
         </div>
         <div class="sp-meta">
-          <span id="lab-mastery-text">⭐ 0 Sem ajuda · 🧠 0 Fixados</span>
+          <span id="lab-mastery-text">⭐ 0 Sem ajuda · 🧠 0 Retidos</span>
           <span id="lab-streak-text">🔥 1 dia</span>
         </div>
         <button class="srs-due-btn hidden" id="btn-due-reviews">🔁 <span id="due-reviews-count">0</span> revisões vencidas hoje — Revisar!</button>
       </div>
 
-      <!-- 10-Stage Category Grid -->
+      <!-- 10-Stage Category Grid + Isolated Optional SRE Track -->
       <div class="category-grid" id="category-grid"></div>
+      <div id="optional-track-slot" style="margin-bottom:8px;"></div>
 
       <!-- Active Stage Header -->
       <div class="lesson-list-header">
@@ -290,31 +294,37 @@
   </main>
 
   <!-- =========================================================
-       VIEW 2: SPRINT / REFLEXO (4 FORMATOS · 20s / 45s · SRS)
+       VIEW 2: SPRINT / REFLEXO (80 DRILLS + 5 SRE · CRONÔMETRO OPT-IN)
        ========================================================= -->
   <main id="view-sprint" class="view-container sprint-view">
     <div class="arena-container">
       <div class="arena-header">
         <div>
-          <span class="arena-kicker">⚡ REVISÃO ATIVA · 4 FORMATOS · TEMPO ADAPTADO (20s / 45s)</span>
+          <span class="arena-kicker">⚡ REVISÃO ATIVA · 4 FORMATOS · 80 DRILLS CORE + 5 SRE</span>
           <h2>Sprint de Reflexo Linux</h2>
-          <p><strong>Acerto antes de velocidade:</strong> Fever Mode (x3 XP) ativa por <strong>sequência de acertos</strong>, e cartas erradas voltam no fim da sessão!</p>
+          <p><strong>Precisão antes de velocidade:</strong> o cronômetro é <strong>opcional/configurável</strong> para acessibilidade, alternativas são randomizadas e cartas erradas voltam depois com explicação!</p>
         </div>
-        <div class="sprint-mode-toggle">
-          <button class="filter-chip active" id="btn-sprint-only-done" title="Evita chutes: treina só o que você já concluiu no Terminal Lab">🎯 Só missões concluídas</button>
-          <button class="filter-chip" id="btn-sprint-all-open" title="Libera todas as cartas da trilha para revisão geral">🔓 Modo Livre (Todas)</button>
+        <div class="sprint-mode-toggle" style="flex-wrap:wrap;">
+          <button class="filter-chip active" id="btn-sprint-only-done" title="Treina só missões que você já concluiu no Terminal Lab">🎯 Só missões concluídas</button>
+          <button class="filter-chip" id="btn-sprint-all-open" title="Libera todos os 80 drills principais para revisão geral">🔓 Modo Livre (80 Core)</button>
+          <span style="opacity:0.4;margin:0 2px;">|</span>
+          <button class="filter-chip" id="btn-timer-off" data-timer="off" title="Sem pressão de tempo — foco 100% em precisão e acessibilidade">🧘 Sem Cronômetro</button>
+          <button class="filter-chip active" id="btn-timer-normal" data-timer="normal" title="Ritmo padrão (20s/45s)">⏱️ Normal</button>
+          <button class="filter-chip" id="btn-timer-fast" data-timer="fast" title="Fluência acelerada (12s/25s)">⚡ Rápido</button>
         </div>
         <div class="sprint-filter-row" id="sprint-filters">
-          <button class="filter-chip active" data-filter="all">🔥 Todas as Etapas</button>
+          <button class="filter-chip active" data-filter="all">🔥 Todas Core (80)</button>
           <button class="filter-chip" data-filter="stage1">🐚 E1 Shell</button>
-          <button class="filter-chip" data-filter="stage2">👥 E2 Users</button>
-          <button class="filter-chip" data-filter="stage3">📦 E3 RPM/DNF</button>
-          <button class="filter-chip" data-filter="stage4">⚙️ E4 Serviços</button>
+          <button class="filter-chip" data-filter="stage2">👥 E2 Ident.</button>
+          <button class="filter-chip" data-filter="stage3">📦 E3 DNF/RPM</button>
+          <button class="filter-chip" data-filter="stage4">⚙️ E4 Systemd</button>
           <button class="filter-chip" data-filter="stage5">💾 E5 Storage</button>
-          <button class="filter-chip" data-filter="stage6">🚀 E6 Boot</button>
-          <button class="filter-chip" data-filter="stage7">🌐 E7 Rede</button>
-          <button class="filter-chip" data-filter="stage8">🛡️ E8 SELinux</button>
-          <button class="filter-chip" data-filter="stage9">🩺 E9 Diagnóstico</button>
+          <button class="filter-chip" data-filter="stage6">🌐 E6 Rede/NFS</button>
+          <button class="filter-chip" data-filter="stage7">🛡️ E7 SELinux</button>
+          <button class="filter-chip" data-filter="stage8">🚀 E8 Boot/GRUB</button>
+          <button class="filter-chip" data-filter="stage9">🩺 E9 Forense</button>
+          <button class="filter-chip" data-filter="stage10">🚨 E10 Bosses</button>
+          <button class="filter-chip" data-filter="sre">☕ Trilha SRE (5)</button>
         </div>
       </div>
 
@@ -324,29 +334,29 @@
   </main>
 
   <!-- =========================================================
-       VIEW 3: CAÇA AO BUG (ETIQUETAS POR TIPO DE ERRO + IMPACTO)
+       VIEW 3: CAÇA AO BUG (30 DESAFIOS SEM SPOILERS)
        ========================================================= -->
   <main id="view-bughunt" class="view-container bughunt-view">
     <div class="arena-container">
       <div class="arena-header">
         <div>
-          <span class="arena-kicker">🔍 PRINCÍPIO 7 · ERRAR DE PROPÓSITO ANTES DA PRODUÇÃO</span>
-          <h2>Caça ao Bug (24 Armadilhas Reais)</h2>
-          <p>Reconheça erros de <strong>Ordem</strong>, <strong>Persistência</strong>, <strong>Segurança</strong>, <strong>Destrutivo</strong>, <strong>Sintaxe</strong> e <strong>Distro RHEL</strong> — cada caso ligado à sua missão.</p>
+          <span class="arena-kicker">🔍 DIAGNÓSTICO DE ARMADILHAS · 30 CENÁRIOS SEM SPOILERS</span>
+          <h2>Caça ao Bug (30 Desafios Reais)</h2>
+          <p>Identifique a linha do erro, o impacto em produção e a correção segura em <strong>Persistência</strong>, <strong>Destrutivo</strong>, <strong>Segurança</strong>, <strong>Sintaxe</strong>, <strong>Ordem</strong> e <strong>RHEL/Distro</strong>.</p>
         </div>
         <div class="bughunt-stats">
-          <span class="stat-pill" id="bughunt-progress">0 / 24 resolvidos</span>
+          <span class="stat-pill" id="bughunt-progress">0 / 30 resolvidos</span>
         </div>
       </div>
 
       <div class="sprint-filter-row" id="bug-type-filters" style="margin-bottom:12px;">
-        <button class="filter-chip active" data-btype="all">🔥 Todos (24)</button>
+        <button class="filter-chip active" data-btype="all">🔥 Todos (30)</button>
         <button class="filter-chip" data-btype="Persistência">⚡ Persistência</button>
         <button class="filter-chip" data-btype="Destrutivo">💀 Destrutivo</button>
         <button class="filter-chip" data-btype="Segurança">🛡️ Segurança</button>
         <button class="filter-chip" data-btype="Sintaxe">✏️ Sintaxe</button>
         <button class="filter-chip" data-btype="Ordem">🔢 Ordem</button>
-        <button class="filter-chip" data-btype="Distro RHEL">🎩 Distro RHEL</button>
+        <button class="filter-chip" data-btype="Distro RHEL">🎩 RHEL/Distro</button>
       </div>
 
       <div class="bughunt-layout">
@@ -357,15 +367,15 @@
   </main>
 
   <!-- =========================================================
-       VIEW 4: COLA DE GUERRA, RADAR 4 ESTADOS & CADERNO DE ERROS
+       VIEW 4: RADAR DUPLO (EX200 vs COMPLEMENTAR) · 10 COLAS · BIBLIOTECA
        ========================================================= -->
   <main id="view-cheatsheet" class="view-container cheatsheet-view">
     <div class="arena-container wide">
       <div class="arena-header">
         <div>
-          <span class="arena-kicker">📖 RADAR RHCSA (0–300 EXPLICADO) · CADERNO DE ERROS · BIBLIOTECA RHEL 10</span>
-          <h2>Cola de Guerra &amp; Radar de Fixação</h2>
-          <p>A nota <strong>0 a 300</strong> mede <strong>objetivos fixados</strong> (Não visto → Com ajuda → Sem ajuda → Fixado após 3 revisões). Cada cola libera após sua etapa — ou use o botão de consulta de plantão.</p>
+          <span class="arena-kicker">📖 RADAR DUPLO (EX200 vs COMPLEMENTAR) · 10 COLAS DE GUERRA · BIBLIOTECA POR OBJETIVO</span>
+          <h2>Cola de Guerra &amp; Radar de Competências</h2>
+          <p>Separa rigorosamente <strong>Cobertura Oficial EX200</strong> de <strong>Administração Linux Complementar</strong> e <strong>Especialização SRE</strong>. O índice 0–300 é <strong>interno do Penguin Gym</strong> (não é pontuação oficial Red Hat).</p>
         </div>
       </div>
       <div id="cheatsheet-content" class="cheatsheet-grid"></div>
@@ -373,18 +383,34 @@
   </main>
 
   <!-- =========================================================
-       MODAL: ETAPA 0 OPCIONAL — TESTE DE NÍVEL (10 PERGUNTAS)
+       MODAL: ETAPA 0 — DIAGNÓSTICO INICIAL POR COMPETÊNCIAS (12 PERGUNTAS)
        ========================================================= -->
   <div class="modal-backdrop hidden" id="placement-modal" role="dialog" aria-modal="true">
     <div class="badges-window placement-window">
       <div class="badges-header">
         <div>
-          <h3>🧭 Etapa 0 (Opcional) · Teste Rápido de Nível RHEL 10</h3>
-          <p>10 perguntas curtas (1 min) para te colocar na etapa certa da trilha — todas as etapas anteriores ficam abertas como revisão!</p>
+          <h3>🧭 Etapa 0 (Opcional) · Diagnóstico Inicial por Competências (12 perguntas)</h3>
+          <p>Identifica lacunas por competência sem pular etapas cegamente por nota total — recomenda o que revisar antes de avançar!</p>
         </div>
-        <button class="btn-nav" id="btn-skip-placement">Pular (Começar Etapa 1)</button>
+        <button class="btn-nav" id="btn-skip-placement">Pular (Começar M01)</button>
       </div>
       <div class="badges-content" id="placement-content"></div>
+    </div>
+  </div>
+
+  <!-- =========================================================
+       MODAL: DAILY PING (3 PERGUNTAS CURTAS · NÃO BLOQUEIA O LAB!)
+       ========================================================= -->
+  <div class="modal-backdrop hidden" id="daily-ping-modal" role="dialog" aria-modal="true">
+    <div class="badges-window placement-window">
+      <div class="badges-header">
+        <div>
+          <h3>🔔 Daily Ping · Revisão Rápida da Sessão (3 Perguntas)</h3>
+          <p>1 comando · 1 interpretação de saída · 1 caça ao bug — priorizando revisões vencidas e erros recorrentes. Você pode adiar a qualquer momento!</p>
+        </div>
+        <button class="btn-nav" id="btn-dismiss-daily-ping">Adiar Hoje (Voltar ao Lab)</button>
+      </div>
+      <div class="badges-content" id="daily-ping-content"></div>
     </div>
   </div>
 
@@ -464,12 +490,15 @@ insmod gzio</pre>
   </div>
 
   <!-- Scripts (ordered cleanly, zero build step — works on file://, localhost, and Vercel!) -->
+  <script defer src="js/catalog-meta.js"></script>
   <script defer src="js/sound-fx.js"></script>
   <script defer src="js/state.js"></script>
   <script defer src="js/man-pages.js"></script>
   <script defer src="js/lessons-part1.js"></script>
   <script defer src="js/lessons-part2.js"></script>
+  <script defer src="js/lessons-part3.js"></script>
   <script defer src="js/drills-data.js"></script>
+  <script defer src="js/bughunts-colas.js"></script>
   <script defer src="js/system-sim.js"></script>
   <script defer src="js/inspector-ui.js"></script>
   <script defer src="js/terminal-ui.js"></script>

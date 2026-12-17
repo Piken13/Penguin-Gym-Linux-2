@@ -2301,6 +2301,7 @@ kbd {
 }
 .phase-observe { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
 .phase-act { background: rgba(251, 191, 36, 0.16); color: #fde68a; }
+.phase-persist { background: rgba(167, 139, 250, 0.18); color: #c4b5fd; }
 .phase-verify { background: rgba(0, 208, 132, 0.16); color: #6ee7b7; }
 
 /* Completion Banner enhancements */

@@ -1,31 +1,29 @@
-# 🐧 Penguin Gym Linux 2 (Avançado · RHEL 10 — Trilha Pedagógica v2)
+# 🐧 Penguin Gym Linux 2 — Terminal Lab RHEL 10 (Roteiro Mestre v2.0)
 
-Simulador interativo gamificado focado **100% em Red Hat Enterprise Linux 10 (RHEL 10)** — reestruturado com base nos **8 Princípios Pedagógicos de Fixação**, unindo **Dia a Dia de Analista de Sistemas** + **Produção** + **Simulado Completo RHCSA V10 (EX200)**.
+Ambiente de formação prática em administração Linux focado em **Red Hat Enterprise Linux 10 (RHEL 10)**, objetivos publicados do exame **RHCSA V10 (EX200)** e diagnóstico forense de produção — 100% estático (HTML/CSS/JS puro, zero build step).
 
-## O que a Arquitetura Pedagógica v2 entrega
-- **🧭 Etapa 0 (Opcional) — Teste Rápido de Nível:** 10 perguntas curtas que te posicionam na etapa ideal mantendo as anteriores abertas para revisão.
-- **🏋️ Terminal Lab (73 Missões em 10 Etapas Ordenadas por Dependência):**
-  1. `🐚 Etapa 1 · Shell, Arquivos & Texto` (11 missões — alicerce completo: `/proc`, `man`/`apropos`, `vim`, pipes/`2>&1`, `tail -f`, `dos2unix`/`iconv`, `find`, `grep`, links/inodes, `tar`/`dd`)
-  2. `👥 Etapa 2 · Usuários, Permissões, Sudo & ACL` (10 missões — `rwx`/octal primeiro, `visudo -cf`, `umask` testado com `su -`, SGID, ACL, `chage`, `pwck`, `chattr +i`/SUID)
-  3. `📦 Etapa 3 · Pacotes & Repositórios RHEL 10` (5 missões — DNF repos, `dnf install`, `rpm`/`dnf provides`, `--changelog` CVEs, Flatpak `--user` V10)
-  4. `⚙️ Etapa 4 · Processos, Serviços & Agendamento` (10 missões — `systemctl`, `journalctl`, targets/`shutdown -c`, `pstree`/`SIGHUP`, `nohup`/`tmux`, `crond` + `cron.allow`/`deny`, `flock`+`nice`/`ionice`, `at`/`atd`, `systemd.timer` com `Persistent=true`, Bash `$1`)
-  5. `💾 Etapa 5 · Armazenamento, LVM & Snapshots` (9 missões — `lsblk`/`findmnt` antes de mexer, ciclo manual partição→`fstab`, Swap, conceito PV→VG→LV, PE 16M, expandir online `-r`/`xfs_growfs`, reduzir ext4 com aviso XFS, Snapshot COW + aviso merge, ISO loopback + `fuser`)
-  6. `🚀 Etapa 6 · Boot, Tempo & Desempenho Base` (3 missões — `tuned`, `chrony` + `restart` + `^*`, Reset Root GRUB oficial via `rd.break` + `remount,rw /sysroot` + `chroot /sysroot` + `touch /.autorelabel`)
-  7. `🌐 Etapa 7 · Rede, SSH & Compartilhamento` (8 missões — `ip`/`ss`/`dig`, `nmcli` formato *keyfile*, `ssh-copy-id`, `gpg`, `rsync -n` antes de `--delete`, AutoFS NFS, `tcpdump`/`ethtool`, Bônus `wget`/`smbclient`)
-  8. `🛡️ Etapa 8 · Segurança Isolada: HTTPD, Firewalld & SELinux` (3 missões isoladas vendo cada bloqueio separadamente — nunca `setenforce 0`!)
-  9. `🩺 Etapa 9 · Diagnóstico de Produção` (6 missões core: Disco Fantasma, Inodes, Load `R`+`D`, OOM Killer, `strace`, `smartctl` + **3 missões da Trilha Opcional JBoss/JVM**)
-  10. `🚨 Etapa 10 · Boss Fights & Simulados RHCSA` (5 bosses com **🎲 Gerador de Variantes Aleatórias** nos Simulados RHCSA!)
-- **🧩 Molde Pedagógico de 10 Blocos em toda missão:** Cabeçalho com dificuldade/tempo, Pré-requisitos clicáveis, Cenário real, **Modelo Mental + Diagrama ASCII antes da tarefa**, Objetivo verificável, Checklist em 3 fases (`👁️ Observar` → `🛠️ Agir` → `✅ Provar`), Ajuda em 3 degraus (`Conceito` → `Comandos` → `Solução`), `👁️ Demo (0 XP)` que não substitui digitar, Armadilha + link direto para Caça ao Bug, e Regra de Ouro!
-- **🔁 Revisão Espaçada (SRS 1 → 3 → 7 → 21 dias) & 📓 Caderno de Erros Automático:** erros cometidos no terminal são catalogados automaticamente para estudo dirigido, e abrir a Solução agenda revisão em 24h!
-- **⚡ Sprint Reflexo (4 Formatos · 20s/45s):** ligado às missões concluídas (com Modo Livre opcional), Fever Mode por sequência de acertos e re-enfileiramento de cartas erradas.
-- **🔍 Caça ao Bug (24 Desafios):** filtros por tipo de erro (`Persistência`, `Destrutivo`, `Segurança`, `Sintaxe`, `Ordem`, `Distro RHEL`), impacto em produção, forma correta e regra de ouro em 1 frase.
-- **📖 Cola & Radar RHCSA (0–300 Explicado):** 4 estados por objetivo (`Não visto`, `Com ajuda`, `Sem ajuda`, `Fixado 3×`), colas com desbloqueio progressivo (+ modo plantão) e Biblioteca de Comandos RHEL 10 com colunas **"Quando usar"** e **"Pegadinha"**.
+## Arquitetura Pedagógica (v2.0)
 
-## Como Rodar Localmente
+| Componente | Quantidade | Regra |
+|---|---:|---|
+| **Etapa 0 — Diagnóstico Inicial** | 12 perguntas | Recomendação por competência (sem salto cego por nota total) |
+| **Terminal Lab Principal** | **79 missões (`M01`–`M79`)** | 10 etapas com ritual **O-A-P-P** (*Observar → Agir → Persistir → Provar*) |
+| **Especialização Opcional SRE/Middleware** | **5 missões (`E01`–`E05`)** | Hardware/SMART, JBoss/WildFly, JVM Thread Dumps, TLS/Keystore e Plantão 03h — totalmente isolada do EX200 |
+| **Sprint Reflexo** | **80 drills Core + 5 SRE** | 4 formatos (`cmd`, `blank`, `output`, `order`), cronômetro configurável/opt-in e opções randomizadas |
+| **Caça ao Bug** | **30 desafios** | Sem spoilers, 6 categorias (`Persistência`, `Destrutivo`, `Segurança`, `Sintaxe`, `Ordem`, `RHEL/Distro`) |
+| **Colas de Guerra** | **10 colas** | 1 por etapa principal (8 seções padronizadas) + Checklist Pós-Reboot na Etapa 10 |
+| **Radar Duplo + SRS Adaptativo** | EX200 × Complementar × SRE | Índice interno 0–300 claramente identificado (não é pontuação oficial Red Hat) + migração versionada v2→v3 reversível |
+
+## Destaques Técnicos & Segurança do Simulador
+
+- **RHEL 10 nativo**: bloqueia comandos Debian/Ubuntu (`apt`, `dpkg`, `ufw`) com feedback educativo.
+- **Proteção contra alvos destrutivos**: `dd`, `mkfs`, `fdisk`, `parted`, `wipefs` e `rm -rf` bloqueiam discos do SO (`/dev/sda`, `/dev/vda`, `/`) e operam apenas em dispositivos descartáveis de laboratório.
+- **Cobertura prática explícita**: IPv4 + IPv6 via `nmcli`, particionamento GPT (`parted`), `VFAT`, `NFS` manual + `AutoFS` drop-in, scripts Bash defensivos, journal persistente (`/var/log/journal`), SELinux `Enforcing`/`Permissive` + booleans (`setsebool -P`), recuperação de `/etc/fstab` em Emergency Mode e reset de root no menu GRUB interativo (`rd.break` + `/.autorelabel`).
+- **Migração segura de progresso (`v2 → v3`)**: preserva XP e histórico sem duplicação, gera backup reversível (*Rollback Migração*) e marca missões divididas como *Validar conhecimento anterior* sem promover automaticamente a *Retido*.
+
+## Executar Localmente
+
 ```bash
 python3 -m http.server 8092
 # Acesse http://localhost:8092
 ```
-
-## Deploy na Vercel (Via GitHub)
-Estático puro (zero build step) — já configurado com `vercel.json` e conectado via GitHub (`Piken13/Penguin-Gym-Linux-2`).

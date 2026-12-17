@@ -443,22 +443,284 @@ USO DE PLANTÃO:
 USO DE PLANTÃO:
   tcpdump -i eth0 tcp port 80      # captura tráfego HTTP na interface eth0
   tcpdump -nn -i any port 8080 -c 50   # sem resolver DNS, 50 pacotes
-  ethtool eth0                     # velocidade (1000Mb/s), duplex e link detectado`,
+  ethtool ens192                   # velocidade (1000Mb/s), duplex e link detectado (use ip link para ver o nome real)`,
 
   wget: `WGET(1) / SMBCLIENT(1) — Downloads resilientes e compartilhamentos Windows
 USO:
-  wget -c https://servidor/patch.rpm     # -c retoma download interrompido!
-  smbclient -L //fileserver.local        # lista compartilhamentos SMB/Samba de host Windows`,
+  wget -c https://servidor/patch.rpm     # -c retoma download interrompido
+  curl -C - -O https://servidor/patch.rpm # retoma com curl
+  smbclient -L //fileserver.local        # lista compartilhamentos SMB/Samba`,
 
   gpg: `GPG(1) — Criptografia de arquivos com GNU Privacy Guard
-USO RÁPIDO (SIMÉTRICO COM SENHA):
-  gpg -c /tmp/credenciais.txt            # gera /tmp/credenciais.txt.gpg criptografado
-  gpg -d /tmp/credenciais.txt.gpg        # descriptografa pedindo a senha`,
+USO RÁPIDO (SIMÉTRICO):
+  gpg -c /tmp/credenciais.txt            # gera /tmp/credenciais.txt.gpg (pede senha interativamente)
+  gpg -d /tmp/credenciais.txt.gpg        # descriptografa sem expor senha no histórico do shell`,
 
   smartctl: `SMARTCTL(8) / DMIDECODE(8) — Saúde de disco (S.M.A.R.T.) e inventário de hardware
 USO:
   smartctl -i /dev/sda             # verifica modelo e se SMART está habilitado
-  smartctl -A /dev/sda             # atributos de saúde (Reallocated_Sector_Ct, Temp)
+  smartctl -A /dev/sda             # atributos de saúde (interpretar tendência, não 1 número isolado)
   dmidecode -q                     # inventário BIOS, placa-mãe, CPU e pentes de RAM
-  watch -n1 'cat /proc/interrupts' # monitora comando a cada 1 segundo ao vivo`,
+  lspci                            # dispositivos PCI/NVMe/NIC`,
+
+  man: `MAN(1) — Manual de referência do sistema (RHEL 10)
+USO:
+  man <comando>        # abre manual completo (tecle /termo para buscar, q para sair)
+  man 5 fstab          # seção 5 = formatos de arquivo de configuração
+  man -k <palavra>     # equivalente a apropos`,
+
+  apropos: `APROPOS(1) / WHATIS(1) — Busca por palavra-chave nas páginas man
+USO:
+  apropos selinux      # lista páginas man relacionadas a selinux
+  whatis systemctl     # descrição em 1 linha do comando`,
+
+  info: `INFO(1) — Documentação GNU Info e /usr/share/doc
+USO:
+  info coreutils       # documentação estruturada em nós (alternativa ao man)
+  ls /usr/share/doc/   # exemplos de configuração e READMEs oficiais dos pacotes`,
+
+  bash: `BASH(1) — Shell GNU Bourne-Again (REDIRECTION, CONDICIONAIS E LAÇOS)
+REDIRECIONAMENTO (A ORDEM IMPORTA!):
+  cmd > out.txt        # sobrescreve stdout
+  cmd >> out.txt       # acrescenta stdout
+  cmd 2> err.txt       # envia apenas stderr
+  cmd > tudo.log 2>&1  # redireciona stdout primeiro e depois junta stderr ao stdout
+  cmd | tee log.txt    # mostra na tela E grava em arquivo
+SCRIPTS DEFENSIVOS:
+  set -euo pipefail    # sai em erro, variável indefinida ou falha em pipe`,
+
+  tee: `TEE(1) — Lê da entrada padrão e grava na saída padrão E em arquivos
+USO:
+  dmesg | tee /tmp/boot.log      # grava sobrescrevendo e exibe na tela
+  echo "linha" | tee -a /tmp/f   # -a acrescenta (append) sem apagar o arquivo`,
+
+  vim: `VIM(1) — Editor de texto modal (Normal / Insert / Command-line)
+ATALHOS ESSENCIAIS:
+  i / a / o    entra no modo INSERT
+  Esc          volta para o modo NORMAL
+  /texto       busca para frente (n = próximo)
+  dd           apaga a linha inteira (yy copia, p cola, u desfaz)
+  :wq          salva e sai
+  :q!          sai SEM salvar (aborta alterações)`,
+
+  grep: `GREP(1) — Filtra linhas que casam com padrões e expressões regulares
+USO:
+  grep -in "error" /var/log/messages     # -i ignora maiúsculas, -n mostra linha
+  grep -v "^#" /etc/chrony.conf          # -v inverte (exclui linhas que começam com #)
+  grep -E "^(ERROR|FATAL)" app.log       # -E regex estendida
+  grep -R "Listen" /etc/httpd/           # busca recursiva em diretório`,
+
+  less: `LESS(1) / TAIL(1) / HEAD(1) — Leitura segura de arquivos grandes e logs
+USO:
+  less /var/log/messages     # leitura paginada sem carregar tudo na tela (/busca, G fim, q sair)
+  head -n 20 arquivo         # primeiras 20 linhas
+  tail -n 30 arquivo         # últimas 30 linhas
+  tail -f /var/log/messages  # acompanha novas linhas em tempo real (Ctrl+C sai)
+  tac arquivo                # imprime de baixo para cima`,
+
+  chmod: `CHMOD(1) — Altera bits de permissão rwx e especiais (SUID/SGID/Sticky)
+OCTAL: r=4, w=2, x=1 (Dono · Grupo · Outros)
+  chmod 750 /opt/app          # rwxr-x--- (em diretório, x permite atravessar!)
+  chmod 640 /opt/app/cfg.yml  # rw-r-----
+  chmod 2770 /srv/equipe      # 2 = SGID (novos arquivos herdam grupo do diretório)
+  chmod 1777 /tmp/compart     # 1 = Sticky Bit (só o dono apaga o próprio arquivo)`,
+
+  chown: `CHOWN(1) / CHGRP(1) — Altera dono e grupo de arquivos/diretórios
+USO:
+  chown -R appuser:appgrp /opt/app   # recursivo em diretório
+  chgrp equipe /srv/equipe           # altera apenas o grupo`,
+
+  umask: `UMASK(1P) — Máscara de criação de novos arquivos e diretórios
+CÁLCULO:
+  Diretórios partem de 777; arquivos partem de 666 (sem bit x automático).
+  umask 022 -> dir 755, arq 644 (padrão comum)
+  umask 077 -> dir 700, arq 600 (privacidade padrão: só dono lê/escreve)
+  umask 277 -> dir 500, arq 400 (caso restritivo: remove escrita até do dono!)`,
+
+  usermod: `USERMOD(8) / GROUPMOD(8) / USERDEL(8) — Ciclo de vida de contas
+USO:
+  usermod -aG wheel maria    # -aG ACRESCENTA grupo (-G sozinho SUBSTITUI todos!)
+  usermod -s /sbin/nologin u # remove shell interativo
+  usermod -e 2026-12-31 u    # expira conta inteira (bloqueia senha E chave SSH!)
+  passwd -l u / passwd -u u  # bloqueia/desbloqueia APENAS autenticação por senha`,
+
+  passwd: `PASSWD(1) — Gerencia senhas de contas
+ATENÇÃO:
+  passwd -l usuario  # bloqueia a senha (coloca ! no /etc/shadow), MAS não bloqueia chave SSH!
+  Para bloquear completamente a conta: usermod -e 1 usuario && usermod -s /sbin/nologin usuario`,
+
+  systemctl: `SYSTEMCTL(1) — Controle de serviços, targets e unidades systemd
+USO:
+  systemctl status httpd         # estado atual + últimas linhas do journal
+  systemctl enable --now httpd   # habilita no boot e inicia SE parado (NÃO recarrega config se já ativo!)
+  systemctl restart httpd        # reinicia serviço ativo para reler configuração
+  systemctl daemon-reload        # obrigatório após criar/editar units ou /etc/fstab
+  systemctl get-default / set-default multi-user.target`,
+
+  journalctl: `JOURNALCTL(1) — Consulta logs do systemd-journald e persistência
+USO:
+  journalctl -u httpd -xe        # logs do serviço httpd com explicações
+  journalctl -b -p err           # erros do boot atual (-b -1 = boot anterior)
+  journalctl -k                  # mensagens do kernel (equivalente ao dmesg)
+PERSISTÊNCIA NO RHEL 10:
+  mkdir -p /var/log/journal
+  systemd-tmpfiles --create --prefix /var/log/journal
+  systemctl restart systemd-journald`,
+
+  kill: `KILL(1) / SIGNAL(7) — Envio de sinais a processos
+SINAIS PRINCIPAIS:
+  kill -TERM <PID>  (15)  # encerramento gracioso (padrão)
+  kill -KILL <PID>  (9)   # encerramento forçado pelo kernel (último recurso)
+  kill -HUP  <PID>  (1)   # ação padrão na signal(7) é TERMINAR! Apenas daemons que interceptam HUP fazem reload.`,
+
+  nice: `NICE(1) / RENICE(1) — Prioridade de agendamento de processos (CPU)
+ESCALA: -20 (maior prioridade, exige root) até +19 (menor prioridade; padrão = 0)
+USO:
+  nice -n 10 /usr/local/bin/relatorio.sh   # inicia processo com niceness +10
+  renice -n 5 -p 2345                      # altera prioridade de processo em execução
+  ps -eo pid,ni,pri,comm                   # confere niceness (NI) real`,
+
+  parted: `PARTED(8) / FDISK(8) / UDEVADM(8) — Particionamento GPT em discos descartáveis
+USO:
+  parted /dev/vdb mklabel gpt                    # cria tabela GPT no disco de lab
+  parted /dev/vdb mkpart primary xfs 1MiB 501MiB # cria partição GPT
+  parted /dev/vdb rm 2                           # remove partição 2
+  udevadm settle && partprobe /dev/vdb           # sincroniza kernel com nova tabela`,
+
+  udevadm: `UDEVADM(8) — Sincronização de dispositivos udev após particionamento
+USO:
+  udevadm settle       # aguarda o kernel/udev processar eventos de novas partições
+  partprobe /dev/vdb   # relê tabela de partições do disco`,
+
+  'mkfs.vfat': `MKFS.VFAT(8) — Formata partição ou imagem com filesystem VFAT (FAT32)
+USO:
+  mkfs.vfat /dev/vdb2                 # cria filesystem VFAT
+  mount -t vfat /dev/vdb2 /mnt/vfat   # monta em ponto de montagem
+  blkid /dev/vdb2                     # captura UUID para persistir em /etc/fstab`,
+
+  lvextend: `LVEXTEND(8) / LVRESIZE(8) — Expansão online de Logical Volumes
+USO:
+  lvextend -r -L +500M /dev/vg_dados/lv_app   # -r expande LV + filesystem (XFS ou ext4) online!
+  lvresize -r -L 2G /dev/vg_dados/lv_app      # define tamanho final absoluto com -r
+NOTA: XFS suporta expansão online, mas NUNCA suporta redução (shrink).`,
+
+  lvreduce: `LVREDUCE(8) / RESIZE2FS(8) / E2FSCK(8) — Redução offline de ext4 (ORDEM OBRIGATÓRIA!)
+ATENÇÃO: XFS NÃO PODE SER REDUZIDO! Apenas ext4 (offline):
+  1. Backup dos dados
+  2. umount /dados_ext4
+  3. e2fsck -f /dev/vg_dados/lv_ext4
+  4. resize2fs /dev/vg_dados/lv_ext4 300M     # reduz filesystem PRIMEIRO!
+  5. lvreduce -L 300M /dev/vg_dados/lv_ext4   # reduz LV DEPOIS!
+  6. mount /dados_ext4`,
+
+  vgextend: `VGEXTEND(8) — Adiciona novo Physical Volume a um Volume Group cheio
+USO:
+  pvcreate /dev/vdc                 # inicializa novo disco descartável como PV
+  vgextend vg_dados /dev/vdc        # adiciona espaço livre ao VG
+  vgs                               # confirma novo espaço livre (VFree)`,
+
+  resize2fs: `RESIZE2FS(8) — Redimensiona filesystem ext2/ext3/ext4
+USO:
+  e2fsck -f /dev/vg/lv      # obrigatório antes de reduzir ext4
+  resize2fs /dev/vg/lv 300M # reduz filesystem ANTES de encolher o LV`,
+
+  mount: `MOUNT(8) / FINDMNT(8) / FSTAB(5) — Montagens locais, VFAT, ISO e NFS
+USO:
+  findmnt --verify                  # verifica sintaxe do /etc/fstab
+  mount -a                          # testa todas as entradas do /etc/fstab ANTES de reiniciar!
+  mount -o loop,ro img.iso /mnt/iso # monta ISO loopback somente leitura
+  mount -t nfs srv:/export /mnt/nfs # monta compartilhamento NFS`,
+
+  ssh: `SSH(1) / SSH-KEYGEN(1) / SSH-COPY-ID(1) — Acesso remoto seguro por chave
+USO:
+  ssh-keygen -t ed25519                      # gera par de chaves moderno
+  ssh-copy-id -p 22 devops@node2             # instala chave pública com permissões corretas
+  PERMISSÕES OBRIGATÓRIAS: ~/.ssh = 700, authorized_keys = 600, chave privada = 600`,
+
+  'ssh-keygen': `SSH-KEYGEN(1) — Geração de par de chaves SSH
+USO:
+  ssh-keygen -t ed25519 -f ~/.ssh/id_ed25519
+  chmod 700 ~/.ssh && chmod 600 ~/.ssh/id_ed25519`,
+
+  'ssh-copy-id': `SSH-COPY-ID(1) — Copia chave pública para authorized_keys remoto
+USO:
+  ssh-copy-id devops@node2
+  ssh -o PasswordAuthentication=no devops@node2  # prova login real por chave`,
+
+  ethtool: `ETHTOOL(8) — Consulta velocidade, duplex e link físico da interface
+USO:
+  ip -br link             # descubra primeiro o nome real da interface (ex: ens192, enp1s0)
+  ethtool ens192          # Link detected: yes · Speed: 1000Mb/s · Full duplex`,
+
+  sysctl: `SYSCTL(8) — Parâmetros de kernel em tempo de execução e persistentes
+VOLÁTIL vs PERSISTENTE:
+  /proc/sys/net/ipv4/ip_forward        # volátil (perde no reboot!)
+  /etc/sysctl.d/99-forward.conf        # persistente (net.ipv4.ip_forward = 1)
+  sysctl --system                      # aplica todos os arquivos em /etc/sysctl.d/`,
+
+  setsebool: `SETSEBOOL(8) / GETSEBOOL(8) — Booleans do SELinux
+USO:
+  getsebool -a | grep httpd                   # lista booleans do Apache
+  setsebool -P httpd_can_network_connect on   # -P grava persistentemente na política!
+ATENÇÃO: sem -P a alteração desaparece após o reboot.`,
+
+  getsebool: `GETSEBOOL(8) — Consulta valores atuais de booleans SELinux
+USO:
+  getsebool httpd_can_network_connect
+  semanage boolean -l | grep httpd`,
+
+  setenforce: `SETENFORCE(8) / GETENFORCE(8) — Modos Enforcing e Permissive do SELinux
+USO:
+  getenforce        # mostra Enforcing, Permissive ou Disabled
+  setenforce 0      # Permissive TEMPORÁRIO (apenas para diagnosticar AVC, NUNCA correção final!)
+  setenforce 1      # retorna imediatamente para Enforcing após corrigir contexto/porta/boolean
+PERSISTÊNCIA: /etc/selinux/config (SELINUX=enforcing)`,
+
+  fstab: `FSTAB(5) — Tabela de montagens persistentes do sistema
+FORMATO: UUID=<uuid>  <ponto_montagem>  <tipo>  defaults  0 0
+REGRA DE OURO:
+  Após editar /etc/fstab:
+  1. systemctl daemon-reload
+  2. mount -a   (se retornar erro, corrija ANTES de reiniciar — senão entra em Emergency Mode!)`,
+
+  'rd.break': `GRUB / RD.BREAK — Recuperação de senha root no RHEL 10 (Caminho Oficial)
+PASSOS NO MENU GRUB (edição temporária, não é comando Bash!):
+  1. Pressione 'e' na entrada do kernel e adicione 'rd.break' ao fim da linha linux
+  2. Ctrl+X -> cai no initramfs (switch_root:/#)
+  3. mount -o remount,rw /sysroot
+  4. chroot /sysroot
+  5. passwd root
+  6. touch /.autorelabel   (obrigatório para SELinux reetiquetar /etc/shadow!)
+  7. exit && reboot`,
+
+  readelf: `READELF(1) / LDD(1) — Inspeção de binários ELF e bibliotecas compartilhadas
+SEGURANÇA:
+  readelf -d /opt/app/binario | grep NEEDED  # inspeção ESTÁTICA segura (não executa o binário!)
+  ldd /usr/bin/httpd                         # usar APENAS em binários confiáveis`,
+
+  logrotate: `LOGROTATE(8) — Rotação, compressão e retenção de logs
+USO:
+  /etc/logrotate.d/<servico>     # regras por serviço (daily, rotate 7, compress)
+  logrotate -d /etc/logrotate.d/app   # -d = dry-run (simula sem alterar arquivos!)
+  postrotate / reload            # preferível a copytruncate quando o daemon suporta reabrir log`,
+
+  dmidecode: `DMIDECODE(8) — Inventário de hardware SMBIOS/DMI (BIOS, placa-mãe, RAM)
+USO:
+  dmidecode -t memory   # slots e módulos de memória instalados
+  dmidecode -t system   # fabricante, modelo e serial`,
+
+  keytool: `KEYTOOL(1) — Inspeção e gerenciamento de Keystores Java (JKS / PKCS12)
+USO:
+  keytool -list -v -keystore /opt/jboss/standalone/configuration/server.keystore`,
+
+  df: `DF(1) / DU(1) — Espaço em disco, filesystems e inodes
+CONTRASTE:
+  df -hT           # espaço livre por filesystem + tipo (xfs, ext4, vfat)
+  df -i            # uso de INODES (pode estar 100% com GB livres!)
+  du -shx /var/*   # uso real por diretório (-x fica no mesmo filesystem)`,
+
+  lsblk: `LSBLK(8) / FINDMNT(8) — Radiografia de discos, partições e pontos de montagem
+USO:
+  lsblk -f         # árvore de discos, partições, FSTYPE, LABEL, UUID e MOUNTPOINTS
+  findmnt          # hierarquia real do que está montado agora`,
 };
