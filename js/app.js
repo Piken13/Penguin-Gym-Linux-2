@@ -441,6 +441,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       banner.classList.remove('hidden');
+      document.getElementById('term-input')?.blur();
       renderHUD();
       renderSidebar();
     }
@@ -1494,13 +1495,20 @@ document.addEventListener('DOMContentLoaded', () => {
       closeHudPopover();
     }
     const tag = (document.activeElement?.tagName || '').toLowerCase();
-    if (activeMode === 'lab' && tag !== 'input' && tag !== 'textarea') {
-      if (e.key === 'F' && e.shiftKey) {
-        e.preventDefault();
-        toggleFocusMode();
-      } else if (e.key.toLowerCase() === 'n' && !document.getElementById('complete-banner').classList.contains('hidden')) {
+    const anyModalOpen = ['placement-modal', 'daily-ping-modal', 'editor-modal', 'grub-modal', 'badges-modal']
+      .some((id) => !document.getElementById(id)?.classList.contains('hidden'));
+    if (activeMode === 'lab' && !anyModalOpen) {
+      if (e.altKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
         goRelative(1);
+      } else if (tag !== 'input' && tag !== 'textarea' && tag !== 'select') {
+        if (e.key === 'F' && e.shiftKey) {
+          e.preventDefault();
+          toggleFocusMode();
+        } else if (!e.ctrlKey && !e.metaKey && !e.altKey && e.key.toLowerCase() === 'n') {
+          e.preventDefault();
+          goRelative(1);
+        }
       }
     } else if (activeMode === 'sprint' && tag !== 'input') {
       if (['1', '2', '3', '4'].includes(e.key) && !sprintAnswered) {
