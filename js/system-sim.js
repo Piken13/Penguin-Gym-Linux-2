@@ -1924,8 +1924,20 @@ window.PG2 = window.PG2 || {};
       if (/^ping\b/.test(cmd)) return { out: `PING ${this.network.gw} 56(84) bytes of data.\n64 bytes from ${this.network.gw}: icmp_seq=1 ttl=64 time=0.41 ms\n64 bytes from ${this.network.gw}: icmp_seq=2 ttl=64 time=0.38 ms\n2 packets transmitted, 2 received, 0% packet loss`, tone: 'ok' };
 
       if (/^ss\b/.test(cmd)) {
+        if (/-[a-z]*a/.test(cmd) || /-putona\b/.test(cmd)) {
+          return {
+            out: 'Netid State   Recv-Q Send-Q Local Address:Port   Peer Address:Port   Process\n' +
+              'udp   UNCONN  0      0      127.0.0.1:323        0.0.0.0:*           users:(("chronyd",pid=812,fd=5))\n' +
+              'tcp   LISTEN  0      128    0.0.0.0:22           0.0.0.0:*           users:(("sshd",pid=985,fd=3))\n' +
+              'tcp   LISTEN  0      511    *:80                 *:*                 users:(("httpd",pid=2102,fd=4))\n' +
+              'tcp   ESTAB   0      0      10.129.203.120:22    10.129.203.10:54122 users:(("sshd",pid=4102,fd=4)) timer:(keepalive,119min,0)\n' +
+              'tcp   LISTEN  0      128    0.0.0.0:8080         0.0.0.0:*           users:(("java",pid=4821,fd=114))\n' +
+              '✅ ss -putona (-p processos · -u UDP · -t TCP · -o timers · -n numérico · -a todos LISTEN+ESTAB)!',
+            tone: 'ok',
+          };
+        }
         return {
-          out: 'Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process\ntcp   LISTEN 0      128    0.0.0.0:22          0.0.0.0:*         users:(("sshd",pid=985,fd=3))\ntcp   LISTEN 0      511    *:80                *:*               users:(("httpd",pid=2102,fd=4))\ntcp   LISTEN 0      128    0.0.0.0:8080        0.0.0.0:*         users:(("java",pid=4821,fd=114))\n✅ ss -tulnp (padrão moderno RHEL 10)!',
+          out: 'Netid State  Recv-Q Send-Q Local Address:Port  Peer Address:Port Process\ntcp   LISTEN 0      128    0.0.0.0:22          0.0.0.0:*         users:(("sshd",pid=985,fd=3))\ntcp   LISTEN 0      511    *:80                *:*               users:(("httpd",pid=2102,fd=4))\ntcp   LISTEN 0      128    0.0.0.0:8080        0.0.0.0:*         users:(("java",pid=4821,fd=114))\n✅ ss -tulnp (apenas sockets em LISTEN; use ss -putona para ver também ESTAB, UDP e timers!).',
           tone: 'ok',
         };
       }

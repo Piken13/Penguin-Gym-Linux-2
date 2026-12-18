@@ -426,8 +426,9 @@ USO EM PRODUÇÃO:
 
   ss: `SS(8) — Socket Statistics (substituto moderno do netstat no RHEL 9/10)
 USO DE PLANTÃO:
-  ss -tulnp                        # portas TCP/UDP em LISTEN + PID/processo!
-  ss -t state established          # conexões TCP estabelecidas
+  ss -tulnp                        # apenas sockets TCP/UDP em LISTEN + PID/processo
+  ss -putona                       # mnemônico completo: -p (PID) -u (UDP) -t (TCP) -o (timers) -n (numérico) -a (todos LISTEN+ESTAB)
+  ss -t state established          # apenas conexões TCP estabelecidas
   ip link show                     # status das interfaces de rede (UP/DOWN)
   cat /proc/net/dev                # contadores de bytes, pacotes e erros por NIC`,
 
