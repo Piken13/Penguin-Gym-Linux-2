@@ -151,6 +151,7 @@ code {
   white-space: nowrap;
 }
 .tb-ghost-btn:hover { color: var(--text-primary); background: var(--surface-2); border-color: var(--border); }
+.tb-ghost-btn.danger-hover:hover { color: #fca5a5; background: var(--red-soft); border-color: rgba(239, 68, 68, 0.35); }
 .tb-ghost-btn.active { color: var(--sky); background: var(--sky-soft); border-color: rgba(56, 189, 248, 0.3); }
 
 .tb-profile-btn {

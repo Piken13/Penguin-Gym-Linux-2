@@ -1479,14 +1479,17 @@ document.addEventListener('DOMContentLoaded', () => {
     if (st.soundEnabled) SoundFX.stepComplete(2);
   });
 
-  document.getElementById('btn-reset-all')?.addEventListener('click', () => {
+  function handleResetAll() {
     closeHudPopover();
-    if (confirm('Deseja zerar todo o seu progresso, XP, Caderno de Erros, Telemetria e revisões SRS?')) {
+    if (confirm('Deseja zerar todo o seu progresso, XP, Caderno de Erros, Telemetria e revisões SRS para começar do zero?')) {
       State.resetAll();
+      if (activeMode !== 'lab') switchMode('lab');
       loadLesson(LESSONS[0].id);
-      showToast('↺', 'Progresso Resetado', 'Começando limpo em M01.', 'ok');
+      showToast('↺', 'Começando do zero!', 'Progresso zerado — boa jornada a partir da M01.', 'ok');
     }
-  });
+  }
+  document.getElementById('btn-reset-all')?.addEventListener('click', handleResetAll);
+  document.getElementById('btn-reset-top')?.addEventListener('click', handleResetAll);
 
   // Keyboard shortcuts
   document.addEventListener('keydown', (e) => {
