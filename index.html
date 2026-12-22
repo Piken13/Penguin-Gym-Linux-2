@@ -259,31 +259,40 @@
         </div>
       </div>
 
-      <!-- TAB 1: CLEAN FULL-HEIGHT TERMINAL (ZERO DUPLICATE CALLOUT!) -->
+      <!-- TAB 1: CLEAN FULL-HEIGHT TERMINAL (V1 ENGINE + INLINE PROMPT + OVERLAYS) -->
       <div class="ws-body terminal-pane active" id="pane-terminal">
-        <div class="terminal-output" id="terminal-output" tabindex="0"></div>
+        <div class="terminal-area" id="terminalArea">
+          <div class="terminal" id="terminal">
+            <div class="terminal-output" id="terminal-output" tabindex="0"></div>
+            <div class="terminal-input-line">
+              <span class="term-prompt" id="term-prompt">[root@node1 ~]# </span>
+              <textarea
+                rows="1"
+                id="term-input"
+                class="term-input"
+                placeholder="Tab autocompleta · Ctrl+R busca · Shift+Enter nova linha"
+                autocomplete="off"
+                autocorrect="off"
+                autocapitalize="off"
+                spellcheck="false"
+              ></textarea>
+            </div>
+          </div>
 
-        <div class="terminal-input-bar">
-          <span class="term-prompt" id="term-prompt">[root@node1 ~]#</span>
-          <input
-            type="text"
-            id="term-input"
-            class="term-input"
-            placeholder="Digite o comando Linux e pressione Enter (Tab autocompleta)..."
-            autocomplete="off"
-            autocorrect="off"
-            autocapitalize="off"
-            spellcheck="false"
-          />
-          <button class="kbd-btn" id="btn-tab-complete" title="Autocompletar (Tab)">Tab</button>
-          <button class="kbd-btn primary" id="btn-enter-run" title="Executar (Enter)">↵</button>
+          <!-- Reboot Simulation Overlay -->
+          <div class="reboot-overlay hidden" id="reboot-overlay">
+            <div class="reboot-box">
+              <div class="reboot-title" id="reboot-title">Reiniciando VM RHEL 10...</div>
+              <pre class="reboot-log" id="reboot-log"></pre>
+            </div>
+          </div>
         </div>
 
-        <!-- Reboot Simulation Overlay -->
-        <div class="reboot-overlay hidden" id="reboot-overlay">
-          <div class="reboot-box">
-            <div class="reboot-title" id="reboot-title">Reiniciando VM RHEL 10...</div>
-            <pre class="reboot-log" id="reboot-log"></pre>
+        <div class="terminal-mobile-assist">
+          <div class="terminal-completion-chips" id="terminalCompletionChips" hidden></div>
+          <div class="terminal-assist-actions">
+            <button type="button" class="kbd-btn" id="btn-tab-complete" title="Autocompletar (Tab)">Tab</button>
+            <button type="button" class="kbd-btn primary" id="btn-enter-run" title="Executar (Enter)">↵</button>
           </div>
         </div>
       </div>
@@ -422,28 +431,6 @@
     </div>
   </div>
 
-  <!-- Editor Interativo (Vim / Nano / Visudo / Crontab) -->
-  <div class="modal-backdrop hidden" id="editor-modal" role="dialog" aria-modal="true">
-    <div class="modal-window wide-modal">
-      <div class="modal-header">
-        <div style="display:flex;align-items:center;gap:10px;">
-          <span class="meta-badge" id="editor-mode-badge">VIM</span>
-          <code id="editor-filepath" style="font-size:13px;">/etc/fstab</code>
-        </div>
-        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-          <button class="btn-subtle" id="btn-editor-template">Inserir Template</button>
-          <button class="btn-accent" id="btn-editor-save">Salvar &amp; Sair (:wq)</button>
-          <button class="btn-subtle" id="btn-editor-cancel">Sair sem salvar (:q!)</button>
-        </div>
-      </div>
-      <textarea id="editor-textarea" class="editor-textarea" spellcheck="false"></textarea>
-      <div class="editor-footer">
-        <span id="editor-status">-- INSERT --  (Esc → digite :wq e Enter para salvar · :q! para abortar)</span>
-        <input type="text" id="vim-cmd-input" class="vim-cmd-input" placeholder=":wq ou :q!" />
-      </div>
-    </div>
-  </div>
-
   <!-- GRUB Bootloader Interativo -->
   <div class="modal-backdrop hidden" id="grub-modal" role="dialog" aria-modal="true">
     <div class="modal-window grub-window">
@@ -499,6 +486,8 @@ insmod gzio</pre>
   <script defer src="js/lessons-part3.js"></script>
   <script defer src="js/drills-data.js"></script>
   <script defer src="js/bughunts-colas.js"></script>
+  <script defer src="js/v1-filesystem.js"></script>
+  <script defer src="js/v1-commands.js"></script>
   <script defer src="js/system-sim.js"></script>
   <script defer src="js/inspector-ui.js"></script>
   <script defer src="js/terminal-ui.js"></script>

@@ -239,6 +239,7 @@ document.addEventListener('DOMContentLoaded', () => {
     State.save();
 
     sim.resetForLesson(lesson);
+    if (TerminalUI.resetInteractiveState) TerminalUI.resetInteractiveState();
     InspectorUI.setTab(lesson.defaultTab || 'system', sim);
 
     const trackList = lesson.optional ? SRE_LESSONS : CORE_LESSONS;
@@ -441,6 +442,7 @@ document.addEventListener('DOMContentLoaded', () => {
       }
 
       banner.classList.remove('hidden');
+      if (TerminalUI.triggerSuccessPulse) TerminalUI.triggerSuccessPulse();
       document.getElementById('term-input')?.blur();
       renderHUD();
       renderSidebar();
@@ -474,7 +476,7 @@ document.addEventListener('DOMContentLoaded', () => {
         clearInterval(autoExecTimer); autoExecTimer = null;
         TerminalUI.runRebootAnimation(() => { InspectorUI.render(sim); renderSteps(true); });
       } else {
-        TerminalUI.executeCommand(c);
+        TerminalUI.executeCommand(c, { nonInteractive: true });
       }
     }, 450);
   }
@@ -1498,8 +1500,11 @@ document.addEventListener('DOMContentLoaded', () => {
       closeHudPopover();
     }
     const tag = (document.activeElement?.tagName || '').toLowerCase();
-    const anyModalOpen = ['placement-modal', 'daily-ping-modal', 'editor-modal', 'grub-modal', 'badges-modal']
-      .some((id) => !document.getElementById(id)?.classList.contains('hidden'));
+    const anyModalOpen = ['placement-modal', 'daily-ping-modal', 'grub-modal', 'badges-modal']
+      .some((id) => !document.getElementById(id)?.classList.contains('hidden')) ||
+      !!document.getElementById('vimEditorOverlay') ||
+      !!document.getElementById('nanoEditorOverlay') ||
+      !!document.getElementById('lessPagerOverlay');
     if (activeMode === 'lab' && !anyModalOpen) {
       if (e.altKey && e.key.toLowerCase() === 'n') {
         e.preventDefault();
@@ -1529,6 +1534,13 @@ document.addEventListener('DOMContentLoaded', () => {
   });
 
   // Init Terminal & Boot First Lesson
+  if (TerminalUI.setOnNextRequested) {
+    TerminalUI.setOnNextRequested(() => {
+      if (activeMode !== 'lab' || !missionAlreadyWonThisLoad) return false;
+      goRelative(1);
+      return true;
+    });
+  }
   TerminalUI.init(sim, () => {
     InspectorUI.render(sim);
     renderSteps(true);

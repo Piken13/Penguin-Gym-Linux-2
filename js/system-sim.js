@@ -213,6 +213,200 @@ window.PG2 = window.PG2 || {};
         journalRestarted: false,
         sysctlApplied: false,
       };
+
+      this._currentOpts = {};
+      this._vfsSyncedPaths = new Set();
+      this.initBashEngine();
+    }
+
+    initBashEngine() {
+      if (!window.PG2.VirtualFS || !window.PG2.CommandEngine) {
+        this.vfs = null;
+        this.bash = null;
+        return;
+      }
+      this.vfs = new window.PG2.VirtualFS();
+      this.bash = new window.PG2.CommandEngine(
+        this.vfs,
+        null,
+        null,
+        null,
+        window.PG2.MAN_PAGES || {},
+        null
+      );
+      this.vfs.sudoMode = (this.currentUser === 'root');
+      this.vfs.currentPath = this.cwd || '/root';
+      this.vfs.oldPath = this.cwd || '/root';
+      this.bash.envVars.USER = this.currentUser;
+      this.bash.envVars.LOGNAME = this.currentUser;
+      this.bash.envVars.HOME = this.currentUser === 'root' ? '/root' : `/home/${this.currentUser}`;
+      this.bash.envVars.HOSTNAME = this.host;
+      this.bash.envVars.PS1 = '[\\u@\\h \\W]\\$ ';
+      Object.assign(this.bash.shellVars, this.bash.envVars);
+
+      const prevSudo = this.vfs.sudoMode;
+      this.vfs.sudoMode = true;
+      try {
+        const dirs = [
+          '/root', '/tmp', '/etc/selinux', '/etc/systemd/system', '/etc/yum.repos.d',
+          '/etc/sudoers.d', '/etc/logrotate.d', '/etc/auto.master.d', '/etc/httpd/conf',
+          '/var/log', '/var/www/html', '/usr/local/bin', '/usr/share/dict',
+          '/opt/jboss/standalone/deployments', '/opt/jboss/standalone/log', '/opt/jboss/bin',
+          '/opt/scripts', '/mnt/shares', '/mnt/shared_tmp', '/mnt/qa', '/mnt/iso', '/rhome',
+        ];
+        for (const d of dirs) {
+          if (!this.vfs.getNode(d)) {
+            try { this.vfs.createDirectory(d, true); } catch {}
+          }
+        }
+      } finally {
+        this.vfs.sudoMode = prevSudo;
+      }
+      this.syncFilesToVfs();
+    }
+
+    syncFileToVfs(path, content) {
+      if (!this.vfs || !path || typeof path !== 'string' || !path.startsWith('/')) return;
+      const prevSudo = this.vfs.sudoMode;
+      this.vfs.sudoMode = true;
+      try {
+        const parts = path.split('/').filter(Boolean);
+        if (parts.length > 1) {
+          const parent = '/' + parts.slice(0, -1).join('/');
+          if (!this.vfs.getNode(parent)) {
+            try { this.vfs.createDirectory(parent, true); } catch {}
+          }
+        }
+        const existing = this.vfs.getNode(path);
+        const text = typeof content === 'string' ? content : String(content ?? '');
+        if (!existing || existing.type === 'file') {
+          this.vfs.writeFile(path, text);
+          this._vfsSyncedPaths.add(path);
+        }
+      } catch {} finally {
+        this.vfs.sudoMode = prevSudo;
+      }
+    }
+
+    syncFilesToVfs() {
+      if (!this.vfs) return;
+      for (const [k, v] of Object.entries(this.files)) {
+        if (k.startsWith('/') && typeof v === 'string') {
+          this.syncFileToVfs(k, v);
+        }
+      }
+      this.vfs.currentPath = this.cwd || '/root';
+    }
+
+    syncVfsBackToSim() {
+      if (!this.vfs) return;
+      if (!this.flags.inEmergencyShell && this.vfs.currentPath) {
+        this.cwd = this.vfs.currentPath;
+      }
+      const seen = new Set();
+      const roots = ['/tmp', '/root', '/home', '/etc', '/opt', '/var/log', '/var/www', '/usr/local/bin', '/mnt', '/srv'];
+      const walk = (node, fullPath) => {
+        if (!node) return;
+        if (node.type === 'file') {
+          seen.add(fullPath);
+          const content = node.content || '';
+          if (this.files[fullPath] !== content) {
+            this.files[fullPath] = content;
+            this.onFileWritten(fullPath, true);
+          }
+          this._vfsSyncedPaths.add(fullPath);
+        } else if (node.type === 'directory' && node.children) {
+          for (const [name, child] of Object.entries(node.children)) {
+            walk(child, fullPath === '/' ? '/' + name : `${fullPath}/${name}`);
+          }
+        }
+      };
+      const prevSudo = this.vfs.sudoMode;
+      this.vfs.sudoMode = true;
+      try {
+        for (const r of roots) {
+          const n = this.vfs.getNode(r);
+          if (n) walk(n, r);
+        }
+      } finally {
+        this.vfs.sudoMode = prevSudo;
+      }
+      for (const p of Array.from(this._vfsSyncedPaths)) {
+        if (!seen.has(p) && roots.some((r) => p.startsWith(r + '/'))) {
+          if (p in this.files && !p.startsWith('/proc/')) {
+            delete this.files[p];
+          }
+          this._vfsSyncedPaths.delete(p);
+        }
+      }
+    }
+
+    getCompletions(partial) {
+      if (!this.vfs) return [];
+      this.vfs.currentPath = this.cwd || '/root';
+      try { return this.vfs.getCompletions(partial); } catch { return []; }
+    }
+
+    resolveVfsPath(p) {
+      if (!p) return this.cwd || '/root';
+      if (this.vfs && typeof this.vfs.resolvePath === 'function') {
+        this.vfs.currentPath = this.cwd || '/root';
+        return this.vfs.resolvePath(p);
+      }
+      return p.startsWith('/') ? p : `${this.cwd === '/' ? '' : this.cwd}/${p}`;
+    }
+
+    runViaBash(cmd) {
+      if (!this.bash || !this.vfs) {
+        return {
+          out: `bash: ${cmd.split(/\s+/)[0]}: command not found`,
+          tone: 'err',
+        };
+      }
+      this.syncFilesToVfs();
+      this.vfs.sudoMode = (this.currentUser === 'root');
+      this.vfs.currentPath = this.cwd || '/root';
+      this.bash.envVars.USER = this.currentUser;
+      this.bash.envVars.LOGNAME = this.currentUser;
+      this.bash.envVars.HOSTNAME = this.host;
+      this.bash.envVars.HOME = this.currentUser === 'root' ? '/root' : `/home/${this.currentUser}`;
+      this.bash.shellVars.USER = this.bash.envVars.USER;
+      this.bash.shellVars.HOME = this.bash.envVars.HOME;
+
+      const res = this.bash.executeLine(cmd) || { output: '', code: 0 };
+      this.syncVfsBackToSim();
+
+      if (res.action === 'clear') return { action: 'clear', out: '', tone: 'out' };
+      if (res.action === 'reset_env') return { out: 'Use o botão "Reset" acima do terminal para restaurar esta missão.', tone: 'info' };
+      if (res.action === 'nano') {
+        const fp = this.resolveVfsPath(res.filePath || 'untitled.txt');
+        return { action: 'open-nano', editor: 'NANO', filepath: fp };
+      }
+      if (res.action === 'vim') {
+        const fp = this.resolveVfsPath(res.filePath || 'untitled.txt');
+        return { action: 'open-vim', editor: (res.editorMode || 'vim').toUpperCase(), filepath: fp };
+      }
+      if (res.action === 'less') {
+        if (this._currentOpts && this._currentOpts.nonInteractive) {
+          return { out: res.output || res.content || '', tone: res.type === 'error' ? 'err' : 'out' };
+        }
+        return {
+          action: 'less',
+          content: res.content || res.output || '',
+          title: res.title || 'arquivo',
+          pagerMode: res.pagerMode || 'less',
+          out: res.code !== 0 ? (res.output || '') : '',
+          tone: res.type === 'error' ? 'err' : 'out',
+        };
+      }
+
+      const tone = res.type === 'error' || (res.code && res.code !== 0) ? 'err' : 'out';
+      return {
+        out: res.output || '',
+        tone,
+        historyCleared: !!res.historyCleared,
+        rawAnsi: true,
+      };
     }
 
     logErr(key, category, label, tip) {
@@ -272,11 +466,19 @@ window.PG2 = window.PG2 || {};
     }
 
     getPrompt() {
-      if (this.flags.inEmergencyShell) return this.flags.sysrootReady ? 'sh-5.2#' : 'switch_root:/#';
+      if (this.flags.inEmergencyShell) return this.flags.sysrootReady ? 'sh-5.2# ' : 'switch_root:/# ';
+      if (this.bash && this.vfs) {
+        this.vfs.currentPath = this.cwd || '/root';
+        this.vfs.sudoMode = (this.currentUser === 'root');
+        this.bash.envVars.USER = this.currentUser;
+        this.bash.envVars.HOSTNAME = this.host;
+        this.bash.envVars.HOME = this.currentUser === 'root' ? '/root' : `/home/${this.currentUser}`;
+        return this.bash.formatPrompt();
+      }
       const shortHost = this.host.split('.')[0];
       const dir = this.cwd === '/root' || this.cwd === `/home/${this.currentUser}` ? '~' : this.cwd.split('/').pop() || '/';
       const sym = this.currentUser === 'root' ? '#' : '$';
-      return `[${this.currentUser}@${shortHost} ${dir}]${sym}`;
+      return `[${this.currentUser}@${shortHost} ${dir}]${sym} `;
     }
 
     /* ---------- Interactive GRUB Callback ---------- */
@@ -410,10 +612,16 @@ window.PG2 = window.PG2 || {};
     }
 
     /* ---------- Execute Shell Command ---------- */
-    run(rawInput) {
+    run(rawInput, opts = {}) {
+      this._currentOpts = opts || {};
       const cmd = rawInput.trim();
       if (!cmd) return { out: '', tone: 'out' };
       this.cmdHistory.push(cmd);
+
+      const isBashCompound = /^(for|while|until|if|case)\b/.test(cmd) || (cmd.includes('\n') && !cmd.includes('<<'));
+      if (isBashCompound) {
+        return this.runViaBash(cmd);
+      }
 
       // Handle chained commands with && or ; (but NOT inside heredoc, quotes, awk, sed, echo or find -exec \;)
       if (!cmd.includes('<<') && !cmd.includes('-exec') && !cmd.includes('awk') && !cmd.includes('sed ') && !cmd.includes('echo ') && (cmd.includes(' && ') || cmd.includes(' ; '))) {
@@ -500,8 +708,8 @@ window.PG2 = window.PG2 || {};
       }
 
       // ---- RED HAT (RHEL 10) GUARD: BLOCK DEBIAN/UBUNTU COMMANDS ----
-      if (/^(apt|apt-get|dpkg|ufw|aptitude)\b/.test(cmd)) {
-        const badCmd = cmd.split(/\s+/)[0];
+      if (/^(?:sudo\s+)?(apt|apt-get|dpkg|ufw|aptitude)\b/.test(cmd)) {
+        const badCmd = cmd.replace(/^sudo\s+/, '').split(/\s+/)[0];
         this.logErr('debian-cmd', 'Distro RHEL', `Tentou usar "${badCmd}" (Debian/Ubuntu) no RHEL 10`, 'No Red Hat use dnf/rpm para pacotes e firewall-cmd para firewall.');
         return {
           out: `bash: ${badCmd}: command not found\n🎩 VOCÊ ESTÁ NO RED HAT ENTERPRISE LINUX 10 (RHEL 10 — PROVA RHCSA)!\nEsqueça comandos Debian/Ubuntu aqui:\n  • Pacotes/Repos: use 'dnf' (install, provides, search, repolist) e 'rpm' (-qa, -qi, -qc, -qf, -V)\n  • Firewall: use 'firewall-cmd' (--permanent --add-port / --add-service + --reload)\n  • Apache: o pacote e serviço chamam 'httpd' (não apache2)!`,
@@ -547,7 +755,7 @@ window.PG2 = window.PG2 || {};
       if (/^visudo\s+-f\s+(\S+)/.test(cmd)) {
         const target = cmd.match(/^visudo\s+-f\s+(\S+)/)[1];
         this.fileModes[target] = '0440';
-        return { action: 'open-editor', editor: 'VISUDO', filepath: target };
+        return this._currentOpts.nonInteractive ? { out: `Editor VISUDO aberto para ${target} (modo demo).`, tone: 'info' } : { action: 'open-vim', editor: 'VISUDO', filepath: target };
       }
 
       // ---- SAFE CRONTAB APPEND: (crontab -l; echo "...") | crontab - ----
@@ -869,8 +1077,11 @@ window.PG2 = window.PG2 || {};
       if (/^man\s+/.test(cmd)) {
         const key = cmd.replace(/^man\s+(?:\d+\s+)?/, '').trim();
         const page = window.PG2.MAN_PAGES[key];
-        if (page) return { out: page, tone: 'info' };
-        return { out: `Manual disponível para: ${Object.keys(window.PG2.MAN_PAGES).join(', ')}`, tone: 'warn' };
+        if (page) {
+          if (this._currentOpts.nonInteractive) return { out: page, tone: 'info' };
+          return { action: 'less', content: page, title: `man ${key}`, pagerMode: 'less', out: '', tone: 'info' };
+        }
+        return { out: `Nenhuma entrada de manual para '${key}'. Disponíveis: ${Object.keys(window.PG2.MAN_PAGES).join(', ')}`, tone: 'warn' };
       }
 
       // ---- REBOOT ----
@@ -882,14 +1093,23 @@ window.PG2 = window.PG2 || {};
       }
 
       // ---- EDITOR (vim / vi / nano / crontab -e) ----
-      if (/^(vim|vi|nano)\s+(\S+)/.test(cmd)) {
-        const m = cmd.match(/^(vim|vi|nano)\s+(\S+)/);
-        return { action: 'open-editor', editor: m[1].toUpperCase(), filepath: m[2] };
+      if (/^nano(?:\s+(\S+))?$/.test(cmd)) {
+        const m = cmd.match(/^nano(?:\s+(\S+))?$/);
+        const fp = this.resolveVfsPath((m && m[1]) || 'untitled.txt');
+        if (this._currentOpts.nonInteractive) return { out: `GNU nano aberto em ${fp} (modo demo).`, tone: 'info' };
+        return { action: 'open-nano', editor: 'NANO', filepath: fp };
+      }
+      if (/^(vim|vi)(?:\s+(\S+))?$/.test(cmd)) {
+        const m = cmd.match(/^(vim|vi)(?:\s+(\S+))?$/);
+        const fp = this.resolveVfsPath((m && m[2]) || 'untitled.txt');
+        if (this._currentOpts.nonInteractive) return { out: `${m[1].toUpperCase()} aberto em ${fp} (modo demo).`, tone: 'info' };
+        return { action: 'open-vim', editor: m[1].toUpperCase(), filepath: fp };
       }
       if (/^crontab\s+-e(?:\s+-u\s+(\S+))?/.test(cmd)) {
         const m = cmd.match(/^crontab\s+-e(?:\s+-u\s+(\S+))?/);
         const targetUser = m[1] || this.currentUser;
-        return { action: 'open-editor', editor: 'CRONTAB', filepath: `crontab:${targetUser}` };
+        if (this._currentOpts.nonInteractive) return { out: `CRONTAB aberto para ${targetUser} (modo demo).`, tone: 'info' };
+        return { action: 'open-vim', editor: 'CRONTAB', filepath: `crontab:${targetUser}` };
       }
 
       // ---- HEREDOC: cat > /path <<EOF ... EOF ----
@@ -2358,15 +2578,13 @@ window.PG2 = window.PG2 || {};
         this.flags.shutdownScheduled = true;
         return { out: 'Shutdown scheduled for Thu 2026-12-17 12:35:00 -03, use \'shutdown -c\' to cancel.', tone: 'warn' };
       }
-      if (/^alias\b/.test(cmd)) {
-        return { out: `✅ Alias registrado na sessão: ${cmd.replace(/^alias\s*/, '')}`, tone: 'ok' };
-      }
-      if (/^pwd\b/.test(cmd)) return { out: this.cwd, tone: 'out' };
+      if (/^(alias|unalias)\b/.test(cmd) && this.bash) return this.runViaBash(cmd);
+      if (/^pwd\b/.test(cmd) && this.bash) return this.runViaBash(cmd);
       if (/^whoami\b/.test(cmd)) return { out: this.currentUser, tone: 'out' };
-      if (/^date\b/.test(cmd)) return { out: 'Thu Dec 17 12:05:10 -03 2026', tone: 'out' };
+      if (/^date\b/.test(cmd) && this.bash) return this.runViaBash(cmd);
       if (/^cal\b/.test(cmd)) return { out: '   December 2026\nSu Mo Tu We Th Fr Sa\n       1  2  3  4  5\n 6  7  8  9 10 11 12\n13 14 15 16 17 18 19\n20 21 22 23 24 25 26\n27 28 29 30 31', tone: 'out' };
-      if (/^(tree|lstree)\b/.test(cmd)) {
-        return { out: '/opt/app\n├── bin\n│   └── worker\n├── config\n│   └── application.yml\n└── logs\n    └── app.log\n\n3 directories, 3 files', tone: 'out' };
+      if (/^(tree|lstree)\b/.test(cmd) && this.bash) {
+        return this.runViaBash(cmd);
       }
       if (/^file\s+(\S+)/.test(cmd)) {
         const f = cmd.match(/^file\s+(\S+)/)[1];
@@ -2385,24 +2603,23 @@ window.PG2 = window.PG2 || {};
       if (/^(locate|updatedb)\b/.test(cmd)) {
         return { out: cmd.startsWith('updatedb') ? 'Banco mlocate/plocate atualizado.' : '/etc/httpd/conf/httpd.conf\n/etc/chrony.conf', tone: 'out' };
       }
-      if (/^head\b/.test(cmd)) {
-        const tokens = cmd.trim().split(/\s+/);
-        const f = tokens[tokens.length - 1];
-        const raw = this.files[f];
-        if (raw === undefined) return { out: `head: cannot open '${f}'`, tone: 'err' };
-        return { out: raw.trimEnd().split('\n').slice(0, 5).join('\n'), tone: 'out' };
+      if (/^head\b/.test(cmd) && this.bash) {
+        return this.runViaBash(cmd);
       }
       if (/^tail\b/.test(cmd)) {
-        const tokens = cmd.trim().split(/\s+/);
-        const f = tokens[tokens.length - 1];
-        const raw = this.files[f];
-        if (raw === undefined) return { out: `tail: cannot open '${f}'`, tone: 'err' };
-        const lines = raw.trimEnd().split('\n').slice(-6).join('\n');
-        return { out: cmd.includes('-f') ? `${lines}\n--- (acompanhando ${f} em tempo real · Ctrl+C para sair) ---` : lines, tone: 'ok' };
+        if (cmd.includes('-f') || !this.bash) {
+          const tokens = cmd.trim().split(/\s+/);
+          const f = tokens[tokens.length - 1];
+          const resolved = this.resolveVfsPath(f);
+          const raw = this.files[f] !== undefined ? this.files[f] : this.files[resolved];
+          if (raw === undefined) return { out: `tail: cannot open '${f}': No such file or directory`, tone: 'err' };
+          const lines = raw.trimEnd().split('\n').slice(-6).join('\n');
+          return { out: cmd.includes('-f') ? `${lines}\n--- (acompanhando ${f} em tempo real · Ctrl+C para sair) ---` : lines, tone: 'ok' };
+        }
+        return this.runViaBash(cmd);
       }
-      if (/^(less|more)\s+(\S+)/.test(cmd)) {
-        const f = cmd.match(/^(?:less|more)\s+(\S+)/)[1];
-        return { out: this.files[f] || `(${f} exibido no paginador)`, tone: 'out' };
+      if (/^(less|more)\s+/.test(cmd) && this.bash) {
+        return this.runViaBash(cmd);
       }
       if (/^dos2unix\s+(\S+)/.test(cmd)) {
         const f = cmd.match(/^dos2unix\s+(\S+)/)[1];
@@ -2691,21 +2908,27 @@ window.PG2 = window.PG2 || {};
           this.flags.johnCreatedUmaskTest = true;
           return { out: 'Diretório criado como john (com umask 277 → permissão efetiva dr-x------ / 500!).', tone: 'ok' };
         }
+        if (this.bash) return this.runViaBash(cmd);
         return { out: 'Diretório(s) criado(s).', tone: 'ok' };
       }
-      if (/^cp\s+(\S+)\s+(\S+)/.test(cmd)) {
-        const m = cmd.match(/^cp\s+(?:-[a-zA-Z]+\s+)*(\S+)\s+(\S+)/);
-        if (m && this.files[m[1]]) this.files[m[2]] = this.files[m[1]];
-        return { out: `Copiado para ${m ? m[2] : ''}.`, tone: 'ok' };
+      if (/^(cp|mv)\s+/.test(cmd) && this.bash) {
+        return this.runViaBash(cmd);
       }
       if (/^touch\s+(\S+)/.test(cmd)) {
         const p = cmd.match(/^touch\s+(\S+)/)[1];
-        this.files[p] = this.files[p] || '';
         if (this.currentUser === 'john') {
+          this.files[p] = this.files[p] || '';
+          this.syncFileToVfs(p, this.files[p]);
           this.flags.johnCreatedUmaskTest = true;
           return { out: `Arquivo ${p} criado como john (com umask 277 → permissão efetiva -r-------- / 400!).`, tone: 'ok' };
         }
-        if (p.includes('.dodeploy')) return { out: `Marker ${p} criado! Execute :reload no jboss-cli.sh para confirmar o deploy.`, tone: 'ok' };
+        if (p.includes('.dodeploy')) {
+          this.files[p] = this.files[p] || '';
+          this.syncFileToVfs(p, this.files[p]);
+          return { out: `Marker ${p} criado! Execute :reload no jboss-cli.sh para confirmar o deploy.`, tone: 'ok' };
+        }
+        if (this.bash) return this.runViaBash(cmd);
+        this.files[p] = this.files[p] || '';
         return { out: `Arquivo ${p} atualizado.`, tone: 'ok' };
       }
       if (/^rm\s+.*server\.log/.test(cmd)) {
@@ -2722,13 +2945,15 @@ window.PG2 = window.PG2 || {};
             tone: 'err',
           };
         }
+        if (this.bash) return this.runViaBash(cmd);
         return { out: `Removido: ${target}.`, tone: 'ok' };
       }
 
-      if (/^cd\s+(\S+)/.test(cmd)) {
-        const dir = cmd.match(/^cd\s+(\S+)/)[1];
-        this.cwd = dir;
+      if (/^cd(\s+.*)?$/.test(cmd)) {
+        const dirMatch = cmd.match(/^cd\s+(\S+)/);
+        const dir = dirMatch ? dirMatch[1] : '';
         if (dir === '/rhome/remoteuser18') {
+          this.cwd = dir;
           const masterOk = (this.files['/etc/auto.master'] || '').includes('/rhome') || (this.files['/etc/auto.master.d/rhome.autofs'] || '').includes('/rhome');
           const mapOk = (this.files['/etc/auto.rhome'] || '').includes('remoteuser18');
           if (masterOk && mapOk && this.services.autofs?.active) {
@@ -2737,6 +2962,8 @@ window.PG2 = window.PG2 || {};
           }
           return { out: 'bash: cd: /rhome/remoteuser18: No such file or directory (verifique /etc/auto.master, /etc/auto.rhome e se autofs está ativo!).', tone: 'err' };
         }
+        if (this.bash) return this.runViaBash(cmd);
+        this.cwd = dir || '/root';
         return { out: '', tone: 'out' };
       }
 
@@ -2787,6 +3014,7 @@ window.PG2 = window.PG2 || {};
         if (cmd.includes('deployments')) {
           return { out: `total 48M\n-rw-r--r--. 1 jboss jboss 48M Dec 16 14:10 app-vendas.war\n-rw-r--r--. 1 jboss jboss 241 Dec 16 14:11 app-vendas.war.${this.jbossDeployState === 'deployed' ? 'deployed' : 'failed'}`, tone: 'out' };
         }
+        if (this.bash) return this.runViaBash(cmd);
         return { out: Object.keys(this.files).filter((k) => !k.startsWith('/proc/')).slice(0, 8).join('\n'), tone: 'out' };
       }
 
@@ -2798,29 +3026,11 @@ window.PG2 = window.PG2 || {};
         return { out: `tac: ${p}: No such file or directory`, tone: 'err' };
       }
 
-      if (/^cat\s+(\S+)/.test(cmd)) {
-        const p = cmd.match(/^cat\s+(\S+)/)[1];
-        if (this.files[p] !== undefined) {
-          let content = this.files[p];
-          const teeM = cmd.match(/\|\s*tee\s+(?:-a\s+)?(\S+)/);
-          if (teeM) {
-            const dest = teeM[1];
-            this.files[dest] = /\btee\s+-a\b/.test(cmd) ? (this.files[dest] || '') + content : content;
-            return { out: `${content.trimEnd()}\n✅ Exibido na tela e gravado em ${dest} via tee!`, tone: 'ok' };
-          }
-          const grepM = cmd.match(/\|\s*grep\s+(-c\s+)?(?:-i\s+)?["']?(\S+)["']?/);
-          if (grepM) {
-            const countOnly = !!grepM[1];
-            const needle = grepM[2].toLowerCase();
-            const hits = content.split('\n').filter((l) => l.toLowerCase().includes(needle));
-            if (countOnly && p === '/proc/cpuinfo' && needle === 'processor') {
-              return { out: String(this.metrics.vcpus), tone: 'out' };
-            }
-            content = countOnly ? String(hits.length) : hits.join('\n');
-          }
-          return { out: content, tone: 'out' };
-        }
-        return { out: `cat: ${p}: No such file or directory`, tone: 'err' };
+      if (/^cat\s+.*\/proc\/cpuinfo.*\|\s*grep\s+-c\s+["']?processor["']?/.test(cmd)) {
+        return { out: String(this.metrics.vcpus), tone: 'out' };
+      }
+      if (/^cat\b/.test(cmd) && this.bash) {
+        return this.runViaBash(cmd);
       }
 
       if (/^\/usr\/local\/bin\/myscript\s+(\S+)/.test(cmd)) {
@@ -2829,13 +3039,19 @@ window.PG2 = window.PG2 || {};
         return { out: arg === 'ola' ? 'Mundo' : arg === 'tchau' ? 'Adeus' : 'uso: /usr/local/bin/myscript [ola|tchau]', tone: 'ok' };
       }
 
+      if (this.bash) {
+        return this.runViaBash(cmd);
+      }
       return {
-        out: `Comando executado no sandbox (${cmd}). Dica: clique em 💡 Dica ou digite "help" para ver os comandos suportados nesta missão.`,
-        tone: 'muted',
+        out: `bash: ${cmd.split(/\s+/)[0]}: command not found`,
+        tone: 'err',
       };
     }
 
-    onFileWritten(path) {
+    onFileWritten(path, fromVfsSync = false) {
+      if (!fromVfsSync && this.files[path] !== undefined) {
+        this.syncFileToVfs(path, this.files[path]);
+      }
       if (path.endsWith('.timer')) {
         const name = path.split('/').pop();
         if (!this.timers[name]) this.timers[name] = { active: false, enabled: false };
