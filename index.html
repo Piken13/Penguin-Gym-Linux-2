@@ -37,6 +37,7 @@
       <button class="mode-btn" data-mode="sprint">Sprint</button>
       <button class="mode-btn" data-mode="bughunt">Bugs</button>
       <button class="mode-btn" data-mode="cheatsheet">Radar &amp; Colas</button>
+      <button class="mode-btn mode-btn-exam" data-mode="exam04">Avaliação 04/01</button>
     </nav>
 
     <div class="tb-right">
@@ -168,7 +169,10 @@
             <span class="meta-dot">·</span>
             <span id="mission-xp">+80 XP</span>
           </div>
-          <button class="btn-subtle hidden" id="btn-boss-variant" title="Sorteia novos parâmetros para praticar sem decoreba">🎲 Nova Variante</button>
+          <div style="display:flex;gap:6px;align-items:center;">
+            <button class="btn-subtle hidden" id="btn-back-exam04" title="Voltar para a aba de preparação da Avaliação 04/01">← Avaliação 04/01</button>
+            <button class="btn-subtle hidden" id="btn-boss-variant" title="Sorteia novos parâmetros para praticar sem decoreba">🎲 Nova Variante</button>
+          </div>
         </div>
 
         <!-- Optional Prereqs (minimal inline links) -->
@@ -401,6 +405,22 @@
   </main>
 
   <!-- =========================================================
+       VIEW 5: AVALIAÇÃO 04/01 — PREPARAÇÃO SEMANA 01 (LINUX)
+       ========================================================= -->
+  <main id="view-exam04" class="view-container arena-view">
+    <div class="arena-wrap wide">
+      <div class="arena-head">
+        <div>
+          <span class="arena-kicker">PREPARAÇÃO PARA A AVALIAÇÃO · SEMANA 01 (LINUX) · 13 DIAS</span>
+          <h2>Avaliação 04/01 — Plano &amp; Prontidão</h2>
+          <p>Roteiro completo com 14 missões práticas, 12 Caça ao Bug, 40 Flash Drills, Laboratório Base (S1-13), Simulado (S1-14) e checklist em tempo real.</p>
+        </div>
+      </div>
+      <div id="exam04-content"></div>
+    </div>
+  </main>
+
+  <!-- =========================================================
        MODALS (CLEAN LINEAR/VERCEL STYLE)
        ========================================================= -->
   <!-- Etapa 0: Diagnóstico por Competências -->
@@ -484,6 +504,7 @@ insmod gzio</pre>
   <script defer src="js/lessons-part1.js"></script>
   <script defer src="js/lessons-part2.js"></script>
   <script defer src="js/lessons-part3.js"></script>
+  <script defer src="js/exam04-data.js"></script>
   <script defer src="js/drills-data.js"></script>
   <script defer src="js/bughunts-colas.js"></script>
   <script defer src="js/v1-filesystem.js"></script>
@@ -491,6 +512,7 @@ insmod gzio</pre>
   <script defer src="js/system-sim.js"></script>
   <script defer src="js/inspector-ui.js"></script>
   <script defer src="js/terminal-ui.js"></script>
+  <script defer src="js/exam04-ui.js"></script>
   <script defer src="js/app.js"></script>
 </body>
 </html>

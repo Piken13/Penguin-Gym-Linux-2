@@ -116,6 +116,16 @@ window.PG2 = window.PG2 || {};
         missionDurationsSec: [],
         errorByCompetency: {},
       },
+      exam04: {
+        checkedItems: {},
+        solvedBugs: {},
+        masteredDrills: {},
+        theoryScores: {},
+        practicalScores: {},
+        variant: 'A',
+        manOnlyMode: false,
+        dailyNotes: [],
+      },
     };
   }
 
@@ -211,6 +221,13 @@ window.PG2 = window.PG2 || {};
         state = Object.assign(defaultState(), parsed);
         state.telemetry = Object.assign(defaultState().telemetry, parsed.telemetry || {});
         state.dailyPing = Object.assign(defaultState().dailyPing, parsed.dailyPing || {});
+        state.exam04 = Object.assign(defaultState().exam04, parsed.exam04 || {});
+        state.exam04.checkedItems = Object.assign({}, state.exam04.checkedItems || {});
+        state.exam04.solvedBugs = Object.assign({}, state.exam04.solvedBugs || {});
+        state.exam04.masteredDrills = Object.assign({}, state.exam04.masteredDrills || {});
+        state.exam04.theoryScores = Object.assign({}, state.exam04.theoryScores || {});
+        state.exam04.practicalScores = Object.assign({}, state.exam04.practicalScores || {});
+        state.exam04.dailyNotes = Array.isArray(state.exam04.dailyNotes) ? state.exam04.dailyNotes : [];
       } else {
         const rawV2 = localStorage.getItem(LEGACY_STORAGE_KEY);
         if (rawV2) {
@@ -476,7 +493,7 @@ window.PG2 = window.PG2 || {};
     if (doneCore.includes('M51') && doneCore.includes('M52') && doneCore.includes('M53')) unlockBadge('net_detective');
     if (fixedCore.length >= 3) unlockBadge('srs_fixer');
     if (Object.keys(state.solvedBugs).length >= 6) unlockBadge('bug_slayer');
-    if (state.sprintBestCombo >= 5 || state.maxCombo >= 5) unlockBadge('sprint_fever');
+    if (state.sprintBestCombo >= 5) unlockBadge('sprint_fever');
     if (['M75', 'M76', 'M77', 'M78', 'M79'].filter((id) => doneCore.includes(id)).length >= 2) unlockBadge('boss_slayer');
     if (getEx200Radar().cleanPct >= 70) unlockBadge('ex200_high');
 
@@ -553,6 +570,22 @@ window.PG2 = window.PG2 || {};
     else state.telemetry.assistedCompletions += 1;
     if (lesson && lesson.hasVariants && cleanNow) state.telemetry.bossVariantWins += 1;
 
+    // Auto-sincroniza progresso da trilha Avaliação 04/01 (S1-01..S1-14)
+    if (lessonId && lessonId.startsWith('S1-')) {
+      const ex = ensureExam04();
+      ex.checkedItems[`mission:${lessonId}`] = true;
+      if (lessonId === 'S1-13' && cleanNow) {
+        ex.checkedItems['crit:2'] = true;
+      }
+      if (lessonId === 'S1-14') {
+        const v = ex.variant || 'A';
+        recordExam04PracticalScore(v, 60);
+      }
+      if (ex.manOnlyMode && lesson && lesson.supportsManOnly && cleanNow) {
+        baseXp = Math.round(baseXp * 1.25);
+      }
+    }
+
     if (!wasRealDone) {
       const nextDays = openedSolution ? 1 : SRS_INTERVALS[0];
       state.completedLessons[lessonId] = {
@@ -575,10 +608,12 @@ window.PG2 = window.PG2 || {};
         }
       }
       // Regra 12.1–12.2: Vitória Assistida dá progresso parcial; sucesso independente dá bônus maior
-      const xpToGrant = cleanNow ? Math.round(baseXp * 1.5) : Math.round(baseXp * 0.65);
+    const isExam04 = Boolean(lesson && lesson.track === 'exam04');
+    const xpTag = isExam04 ? 'S1 ' : isSre ? 'SRE ' : '';
+    const xpToGrant = cleanNow ? Math.round(baseXp * 1.5) : Math.round(baseXp * 0.65);
       const earned = addXP(
         xpToGrant,
-        cleanNow ? `+${xpToGrant} ${isSre ? 'SRE ' : ''}XP 🏆 SEM AJUDA` : `+${xpToGrant} ${isSre ? 'SRE ' : ''}XP (Assistido)`,
+        cleanNow ? `+${xpToGrant} ${xpTag}XP 🏆 SEM AJUDA` : `+${xpToGrant} ${xpTag}XP (Assistido)`,
         cleanNow,
         isSre
       );
@@ -695,6 +730,120 @@ window.PG2 = window.PG2 || {};
     };
   }
 
+  /* ---- Preparação Avaliação 04/01 (Semana 01 Linux) ---- */
+  function ensureExam04() {
+    if (!state.exam04) state.exam04 = defaultState().exam04;
+    if (!state.exam04.checkedItems) state.exam04.checkedItems = {};
+    if (!state.exam04.solvedBugs) state.exam04.solvedBugs = {};
+    if (!state.exam04.masteredDrills) state.exam04.masteredDrills = {};
+    if (!state.exam04.theoryScores) state.exam04.theoryScores = {};
+    if (!state.exam04.practicalScores) state.exam04.practicalScores = {};
+    if (!Array.isArray(state.exam04.dailyNotes)) state.exam04.dailyNotes = [];
+    return state.exam04;
+  }
+
+  function toggleExam04Check(itemId, forceVal = null) {
+    const ex = ensureExam04();
+    const next = forceVal === null ? !ex.checkedItems[itemId] : Boolean(forceVal);
+    if (next) ex.checkedItems[itemId] = true;
+    else delete ex.checkedItems[itemId];
+    markDailyActivity();
+    save();
+    return next;
+  }
+
+  function markExam04BugSolved(bugId) {
+    const ex = ensureExam04();
+    ex.solvedBugs[bugId] = { ts: Date.now() };
+    ex.checkedItems[`bug:${bugId}`] = true;
+    markDailyActivity();
+    save();
+  }
+
+  function markExam04DrillMastered(drillId) {
+    const ex = ensureExam04();
+    ex.masteredDrills[drillId] = true;
+    markDailyActivity();
+    save();
+  }
+
+  function recordExam04TheoryScore(variant, score) {
+    const ex = ensureExam04();
+    const prev = ex.theoryScores[variant] || 0;
+    if (score > prev) ex.theoryScores[variant] = score;
+    markDailyActivity();
+    save();
+  }
+
+  function recordExam04PracticalScore(variant, score) {
+    const ex = ensureExam04();
+    const prev = ex.practicalScores[variant] || 0;
+    if (score > prev) ex.practicalScores[variant] = score;
+    markDailyActivity();
+    save();
+  }
+
+  function addExam04Note(text) {
+    const clean = String(text || '').trim();
+    if (!clean) return;
+    const ex = ensureExam04();
+    ex.dailyNotes.unshift({ id: 'n-' + Date.now(), date: todayStr(), text: clean });
+    save();
+  }
+
+  function removeExam04Note(noteId) {
+    const ex = ensureExam04();
+    ex.dailyNotes = ex.dailyNotes.filter((n) => n.id !== noteId);
+    save();
+  }
+
+  function getExam04Readiness() {
+    const ex = ensureExam04();
+    const data = window.PG2.EXAM04_DATA;
+    if (!data) {
+      return {
+        pct: 0, done: 0, total: 0,
+        pillars: { blocks: { done: 0, total: 8 }, missions: { done: 0, total: 14 }, schedule: { done: 0, total: 14 }, bugs: { done: 0, total: 12 }, criteria: { done: 0, total: 5 } },
+        drillsDone: 0, drillsTotal: 40, bestTheory: 0, bestPractical: 0,
+      };
+    }
+    const isMissionDone = (mid) => {
+      if (ex.checkedItems[`mission:${mid}`]) return true;
+      const st = getLessonRadarState(mid);
+      return st === 'assisted' || st === 'clean' || st === 'reviewing' || st === 'fixed';
+    };
+    const isBugDone = (bid) => Boolean(ex.checkedItems[`bug:${bid}`] || ex.solvedBugs[bid]);
+
+    const blocksDone = data.blocks.filter((b) => Boolean(ex.checkedItems[`block:${b.id}`])).length;
+    const missionsDone = data.missions.filter((m) => isMissionDone(m.id)).length;
+    const scheduleDone = data.schedule.filter((d) => Boolean(ex.checkedItems[`day:${d.id}`])).length;
+    const bugsDone = data.bugs.filter((b) => isBugDone(b.id)).length;
+    const criteriaDone = data.criteria.filter((c) => Boolean(ex.checkedItems[`crit:${c.id}`])).length;
+
+    const total = data.blocks.length + data.missions.length + data.schedule.length + data.bugs.length + data.criteria.length;
+    const done = blocksDone + missionsDone + scheduleDone + bugsDone + criteriaDone;
+    const pct = total ? Math.round((done / total) * 100) : 0;
+
+    const drillsDone = data.drills.filter((d) => Boolean(ex.masteredDrills[d.id])).length;
+    const bestTheory = Math.max(0, ...Object.values(ex.theoryScores || {}));
+    const bestPractical = Math.max(0, ...Object.values(ex.practicalScores || {}));
+
+    return {
+      pct, done, total,
+      pillars: {
+        blocks: { done: blocksDone, total: data.blocks.length },
+        missions: { done: missionsDone, total: data.missions.length },
+        schedule: { done: scheduleDone, total: data.schedule.length },
+        bugs: { done: bugsDone, total: data.bugs.length },
+        criteria: { done: criteriaDone, total: data.criteria.length },
+      },
+      drillsDone,
+      drillsTotal: data.drills.length,
+      bestTheory,
+      bestPractical,
+    };
+  }
+
   function resetAll() {
     state = defaultState();
     save();
@@ -729,6 +878,15 @@ window.PG2 = window.PG2 || {};
     getTelemetrySummary,
     evaluateBadges,
     unlockBadge,
+    ensureExam04,
+    toggleExam04Check,
+    markExam04BugSolved,
+    markExam04DrillMastered,
+    recordExam04TheoryScore,
+    recordExam04PracticalScore,
+    addExam04Note,
+    removeExam04Note,
+    getExam04Readiness,
     resetAll,
     RANKS,
     BADGES,

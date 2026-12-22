@@ -17,8 +17,10 @@ window.PG2 = window.PG2 || {};
       const sc = (lesson && lesson.scenario) ? deepClone(lesson.scenario) : {};
       this.lesson = lesson;
       this.host = sc.host || 'node1';
-      this.currentUser = 'root';
-      this.cwd = '/root';
+      this.currentUser = sc.user || 'root';
+      this.cwd = sc.cwd || (this.currentUser === 'root' ? '/root' : `/home/${this.currentUser}`);
+      this._scenarioVfsMeta = sc.vfsMeta || {};
+      this._scenarioExtraDirs = sc.extraDirs || [];
       this.cmdHistory = [];
       this.rootPassword = 'oldpassword';
 
@@ -199,6 +201,7 @@ window.PG2 = window.PG2 || {};
         sysrootReady: false,
         johnCreatedUmaskTest: false,
         usedEditor: {},
+        usedAnyEditor: false,
         usedPermissiveDiag: false,
         selinuxBoolPersisted: {},
         mountATested: false,
@@ -216,6 +219,7 @@ window.PG2 = window.PG2 || {};
 
       this._currentOpts = {};
       this._vfsSyncedPaths = new Set();
+      this.originalAppLog = this.files['/home/aluno/lab/entrada/app.log'] || null;
       this.initBashEngine();
     }
 
@@ -234,6 +238,7 @@ window.PG2 = window.PG2 || {};
         window.PG2.MAN_PAGES || {},
         null
       );
+      this.vfs.activeUser = this.currentUser;
       this.vfs.sudoMode = (this.currentUser === 'root');
       this.vfs.currentPath = this.cwd || '/root';
       this.vfs.oldPath = this.cwd || '/root';
@@ -254,15 +259,72 @@ window.PG2 = window.PG2 || {};
           '/opt/jboss/standalone/deployments', '/opt/jboss/standalone/log', '/opt/jboss/bin',
           '/opt/scripts', '/mnt/shares', '/mnt/shared_tmp', '/mnt/qa', '/mnt/iso', '/rhome',
         ];
-        for (const d of dirs) {
+        for (const d of [...dirs, ...(this._scenarioExtraDirs || [])]) {
           if (!this.vfs.getNode(d)) {
             try { this.vfs.createDirectory(d, true); } catch {}
+          }
+          if (d.startsWith('/home/aluno')) {
+            const dn = this.vfs.getNode(d);
+            if (dn) { dn.owner = 'aluno'; dn.group = 'aluno'; dn.permissions = 'rwxr-xr-x'; }
           }
         }
       } finally {
         this.vfs.sudoMode = prevSudo;
       }
       this.syncFilesToVfs();
+      this.applyScenarioVfsMeta();
+      if (this.bash && typeof this.bash.buildLocateSnapshot === 'function') {
+        this.vfs.locateDb = this.bash.buildLocateSnapshot();
+      }
+    }
+
+    applyScenarioVfsMeta() {
+      if (!this.vfs) return;
+      const prevSudo = this.vfs.sudoMode;
+      this.vfs.sudoMode = true;
+      try {
+        // Ensure /home/aluno subtree is owned by aluno so non-root commands work naturally
+        const fixOwner = (node, fullPath) => {
+          if (!node) return;
+          if (fullPath.startsWith('/home/aluno')) {
+            if (!node._metaOwnerLocked) {
+              node.owner = 'aluno';
+              node.group = 'aluno';
+            }
+          }
+          if (node.type === 'directory' && node.children) {
+            for (const [nm, ch] of Object.entries(node.children)) {
+              fixOwner(ch, `${fullPath}/${nm}`);
+            }
+          }
+        };
+        const alunoHome = this.vfs.getNode('/home/aluno');
+        if (alunoHome) fixOwner(alunoHome, '/home/aluno');
+
+        for (const [pathStr, meta] of Object.entries(this._scenarioVfsMeta || {})) {
+          const n = this.vfs.getNode(pathStr);
+          if (!n || !meta) continue;
+          if (meta.size !== undefined) n.size = meta.size;
+          if (meta.mtimeDaysAgo !== undefined) n.mtimeDaysAgo = meta.mtimeDaysAgo;
+          if (meta.owner) { n.owner = meta.owner; n._metaOwnerLocked = true; }
+          if (meta.group) n.group = meta.group;
+          if (meta.permissions) n.permissions = meta.permissions;
+        }
+      } finally {
+        this.vfs.sudoMode = prevSudo;
+      }
+    }
+
+    hasVfsDir(pathStr) {
+      if (!this.vfs) return false;
+      const n = this.vfs.getNode(pathStr);
+      return !!(n && n.type === 'directory');
+    }
+
+    hasVfsFile(pathStr) {
+      if (!this.vfs) return false;
+      const n = this.vfs.getNode(pathStr);
+      return !!(n && n.type === 'file');
     }
 
     syncFileToVfs(path, content) {
@@ -280,7 +342,19 @@ window.PG2 = window.PG2 || {};
         const existing = this.vfs.getNode(path);
         const text = typeof content === 'string' ? content : String(content ?? '');
         if (!existing || existing.type === 'file') {
-          this.vfs.writeFile(path, text);
+          const keepMeta = existing ? { size: existing.size, mtimeDaysAgo: existing.mtimeDaysAgo, owner: existing.owner, group: existing.group, _metaOwnerLocked: existing._metaOwnerLocked } : null;
+          const unchanged = existing && existing.content === text;
+          if (!unchanged) {
+            this.vfs.writeFile(path, text);
+            const updated = this.vfs.getNode(path);
+            if (updated && path.startsWith('/home/aluno') && !(keepMeta && keepMeta._metaOwnerLocked)) {
+              updated.owner = 'aluno';
+              updated.group = 'aluno';
+            }
+          }
+          if (existing && unchanged && keepMeta && keepMeta.size !== undefined) {
+            existing.size = keepMeta.size;
+          }
           this._vfsSyncedPaths.add(path);
         }
       } catch {} finally {
@@ -617,6 +691,69 @@ window.PG2 = window.PG2 || {};
       const cmd = rawInput.trim();
       if (!cmd) return { out: '', tone: 'out' };
       this.cmdHistory.push(cmd);
+
+      // ---- TRILHA AVALIAÇÃO 04/01 (S1-01..S1-14): SHELL BASH REAL COMPLETO ----
+      if (this.lesson && this.lesson.track === 'exam04') {
+        if (/^(?:sudo\s+)?(apt|apt-get|dpkg|ufw|aptitude)\b/.test(cmd)) {
+          const badCmd = cmd.replace(/^sudo\s+/, '').split(/\s+/)[0];
+          this.logErr('debian-cmd', 'Distro RHEL', `Tentou usar "${badCmd}" no ambiente RHEL 10`, 'No Red Hat use dnf/rpm e firewall-cmd.');
+          return { out: `bash: ${badCmd}: command not found (ambiente Red Hat Enterprise Linux 10)`, tone: 'err' };
+        }
+        if (/^(dd\s+.*of=\/dev\/(sda|vda)|rm\s+-[a-zA-Z]*r[a-zA-Z]*f[a-zA-Z]*\s+\/(\s*$|etc\b|var\b|usr\b|boot\b))/.test(cmd)) {
+          this.logErr('destructive-host-target', 'Destrutivo', `Comando destrutivo bloqueado: "${cmd}"`, 'Nunca rode rm -rf em / ou pastas do sistema.');
+          return { out: '🛑 BLOQUEIO DE SEGURANÇA DO SANDBOX: alvo crítico do sistema protegido.', tone: 'err' };
+        }
+        if (/^man\s+/.test(cmd)) {
+          const key = cmd.replace(/^man\s+(?:\d+\s+)?/, '').trim();
+          const page = window.PG2.MAN_PAGES[key];
+          if (page) {
+            if (this._currentOpts.nonInteractive) return { out: page, tone: 'info' };
+            return { action: 'less', content: page, title: `man ${key}`, pagerMode: 'less', out: '', tone: 'info' };
+          }
+          return { out: `Nenhuma página de manual para '${key}'. Tente: man ls, man find, man grep, man awk, man sed, man sort, man uniq, man cut, man wc, man tee`, tone: 'warn' };
+        }
+        if (/\s--help\b/.test(cmd) && !cmd.includes('|') && !cmd.includes('>')) {
+          const base = cmd.split(/\s+/)[0];
+          const page = window.PG2.MAN_PAGES[base];
+          return {
+            out: page ? `Uso rápido (${base} --help):\n${page}` : `Usage: ${base} [OPTION]... [FILE]...\nUse 'man ${base}' para ver opções e exemplos.`,
+            tone: 'info',
+          };
+        }
+        if (/^(vim|vi|nano)(?:\s+(\S+))?$/.test(cmd)) {
+          const m = cmd.match(/^(vim|vi|nano)(?:\s+(\S+))?$/);
+          this.flags.usedAnyEditor = true;
+          const fp = this.resolveVfsPath((m && m[2]) || 'untitled.txt');
+          if (this._currentOpts.nonInteractive) return { out: `${m[1].toUpperCase()} aberto em ${fp} (modo demo).`, tone: 'info' };
+          return m[1] === 'nano'
+            ? { action: 'open-nano', editor: 'NANO', filepath: fp }
+            : { action: 'open-vim', editor: m[1].toUpperCase(), filepath: fp };
+        }
+        if (/^tail\s+.*-f\b/.test(cmd)) {
+          const tokens = cmd.trim().split(/\s+/);
+          const f = tokens[tokens.length - 1];
+          const resolved = this.resolveVfsPath(f);
+          const node = this.vfs ? this.vfs.getNode(resolved) : null;
+          const raw = node && node.type === 'file' ? (node.content || '') : this.files[resolved];
+          if (raw === undefined) return { out: `tail: cannot open '${f}': No such file or directory`, tone: 'err' };
+          const lines = raw.trimEnd().split('\n').slice(-6).join('\n');
+          return { out: `${lines}\n--- (acompanhando ${f} em tempo real · Ctrl+C para sair) ---`, tone: 'ok' };
+        }
+        if (cmd === 'help' || cmd === '?') {
+          return {
+            out: 'Comandos principais da Avaliação 04/01 (Semana 01 Linux):\n' +
+              '  FHS & Nav:   pwd, cd, cd -, cd ~, ls -lahR, tree\n' +
+              '  Arquivos:    mkdir -p, touch, cp -r, cp -p, mv, rm -ri, rmdir\n' +
+              '  Busca:       find (-name/-iname/-type/-size/-mtime/-user/-exec), locate (-i), updatedb\n' +
+              '  Leitura:     cat, less, head -n, tail -n, tail -f, wc -l\n' +
+              '  Filtros:     grep (-i/-v/-n/-c/-r/-E/-A/-B), awk (-F, $1..$NF, NR, &&), sed, sort (-n/-r/-k), uniq -c, cut -d -f\n' +
+              '  Fluxo:       >, >>, 2>, 2>&1, &>, /dev/null, |, tee\n' +
+              '  Ajuda:       man <comando>, <comando> --help',
+            tone: 'info',
+          };
+        }
+        return this.runViaBash(cmd);
+      }
 
       const isBashCompound = /^(for|while|until|if|case)\b/.test(cmd) || (cmd.includes('\n') && !cmd.includes('<<'));
       if (isBashCompound) {

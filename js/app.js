@@ -9,17 +9,23 @@ window.PG2 = window.PG2 || {};
 document.addEventListener('DOMContentLoaded', () => {
   const {
     State, SoundFX, launchConfetti, floatXP, showToast,
-    CATEGORIES, OPTIONAL_TRACKS, LESSONS, CORE_LESSONS, SRE_LESSONS,
+    CATEGORIES, OPTIONAL_TRACKS, CORE_LESSONS, SRE_LESSONS,
     SPRINT_DRILLS, SRE_DRILLS, BUG_HUNTS, CHEATSHEET_CARDS,
-    COMMAND_LIBRARY, PLACEMENT_QUESTIONS, generateBossVariant,
-    SystemSim, InspectorUI, TerminalUI,
+    COMMAND_LIBRARY, PLACEMENT_QUESTIONS,
+    SystemSim, InspectorUI, TerminalUI, Exam04UI, EXAM04_DATA,
   } = window.PG2;
 
+  const getAllLessons = () => window.PG2.LESSONS || [];
+  const getExam04Lessons = () => window.PG2.EXAM04_LESSONS || [];
+
   State.load();
+  if (EXAM04_DATA && EXAM04_DATA.rebuildForVariant) {
+    EXAM04_DATA.rebuildForVariant(State.ensureExam04().variant || 'A');
+  }
   const sim = new SystemSim();
 
   let activeMode = 'lab';
-  let currentLesson = LESSONS.find((l) => l.id === State.get().currentLessonId) || LESSONS[0];
+  let currentLesson = getAllLessons().find((l) => l.id === State.get().currentLessonId) || getAllLessons()[0];
   let activeCategory = currentLesson.category;
   let searchQuery = '';
   let openedSolution = false;
@@ -159,15 +165,18 @@ document.addEventListener('DOMContentLoaded', () => {
         const done = c.id === 'sre' ? stats.done : stats.doneCore;
         const label = c.id === 'sre'
           ? `Opcional · SRE / Middleware (${done}/${stats.total})`
+          : c.id === 'exam04'
+          ? `Avaliação 04/01 · Semana 01 (${done}/${stats.total})`
           : `Etapa ${c.num} · ${c.label.replace(/^\d+\s*·\s*/, '')} (${done}/${stats.total})`;
         return `<option value="${c.id}" ${activeCategory === c.id ? 'selected' : ''}>${esc(label)}</option>`;
       }).join('');
     }
 
-    let visible = LESSONS;
+    const allLessons = getAllLessons();
+    let visible = allLessons;
     if (searchQuery) {
       const q = searchQuery.toLowerCase();
-      visible = LESSONS.filter((l) =>
+      visible = allLessons.filter((l) =>
         l.id.toLowerCase().includes(q) ||
         l.title.toLowerCase().includes(q) ||
         l.desc.toLowerCase().includes(q) ||
@@ -179,7 +188,7 @@ document.addEventListener('DOMContentLoaded', () => {
     } else {
       const allCats = [...CATEGORIES, ...(OPTIONAL_TRACKS || [])];
       const catObj = allCats.find((c) => c.id === activeCategory);
-      visible = LESSONS.filter((l) => l.category === activeCategory);
+      visible = allLessons.filter((l) => l.category === activeCategory);
       const done = visible.filter((l) => ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(l.id))).length;
       document.getElementById('active-cat-title').textContent = catObj ? catObj.fullTitle.replace(/^[^\w]+/, '') : '';
       document.getElementById('active-cat-count').textContent = `${done}/${visible.length}`;
@@ -197,6 +206,7 @@ document.addEventListener('DOMContentLoaded', () => {
         : '○';
       const primaryClass = (l.classification || ['EX200'])[0];
       const shortTag = primaryClass.includes('EX200') ? 'EX200'
+        : primaryClass.includes('Avaliação') ? '04/01'
         : primaryClass.includes('SRE') ? 'SRE'
         : primaryClass.includes('Integração') ? 'Boss'
         : 'Comp.';
@@ -223,7 +233,8 @@ document.addEventListener('DOMContentLoaded', () => {
      ================================================================= */
   function loadLesson(lessonId) {
     if (autoExecTimer) { clearInterval(autoExecTimer); autoExecTimer = null; }
-    const lesson = LESSONS.find((l) => l.id === lessonId) || LESSONS[0];
+    const allLessons = getAllLessons();
+    const lesson = allLessons.find((l) => l.id === lessonId) || allLessons[0];
 
     currentLesson = lesson;
     activeCategory = lesson.category;
@@ -242,25 +253,34 @@ document.addEventListener('DOMContentLoaded', () => {
     if (TerminalUI.resetInteractiveState) TerminalUI.resetInteractiveState();
     InspectorUI.setTab(lesson.defaultTab || 'system', sim);
 
-    const trackList = lesson.optional ? SRE_LESSONS : CORE_LESSONS;
+    const isExam04 = lesson.track === 'exam04';
+    const trackList = isExam04 ? getExam04Lessons() : lesson.optional ? SRE_LESSONS : CORE_LESSONS;
     const trackIdx = trackList.findIndex((l) => l.id === lesson.id);
-    const stageShort = lesson.optional ? `${lesson.id} · SRE` : `${lesson.id} · Etapa ${lesson.stage}`;
+    const stageShort = isExam04 ? `${lesson.id} · 04/01` : lesson.optional ? `${lesson.id} · SRE` : `${lesson.id} · Etapa ${lesson.stage}`;
     const tbTrail = document.getElementById('tb-current-trail');
     if (tbTrail) tbTrail.textContent = stageShort;
 
     const focusTxt = document.getElementById('focus-bar-text');
     if (focusTxt) focusTxt.textContent = `${lesson.id} · ${lesson.title} — ${lesson.objective || ''}`;
 
-    const stageLabel = lesson.optional ? `SRE Opcional · ${lesson.id} (${trackIdx + 1}/${trackList.length})` : `Etapa ${lesson.stage} · ${lesson.id} (${trackIdx + 1}/${trackList.length})`;
+    const stageLabel = isExam04
+      ? `Avaliação 04/01 · ${lesson.id} (${trackIdx + 1}/${trackList.length})`
+      : lesson.optional
+      ? `SRE Opcional · ${lesson.id} (${trackIdx + 1}/${trackList.length})`
+      : `Etapa ${lesson.stage} · ${lesson.id} (${trackIdx + 1}/${trackList.length})`;
+    const manOnlyActive = Boolean(lesson.supportsManOnly && State.ensureExam04().manOnlyMode);
     document.getElementById('mission-num').textContent = stageLabel;
-    document.getElementById('mission-origin').textContent = (lesson.classification || []).join(' + ');
+    document.getElementById('mission-origin').textContent = manOnlyActive
+      ? 'Modo Só man/--help (+25% XP)'
+      : (lesson.classification || []).join(' + ');
     const riskTxt = lesson.riskLevel === 'high' ? 'Risco alto' : lesson.riskLevel === 'medium' ? 'Risco médio' : 'Seguro';
     document.getElementById('mission-diff').textContent = `~${lesson.estimatedMinutes || 6} min · ${riskTxt}`;
-    document.getElementById('mission-xp').textContent = `+${lesson.xp}${lesson.optional ? ' SRE' : ''} XP`;
+    document.getElementById('mission-xp').textContent = `+${manOnlyActive ? Math.round(lesson.xp * 1.25) : lesson.xp}${isExam04 ? ' S1' : lesson.optional ? ' SRE' : ''} XP`;
     document.getElementById('mission-title').textContent = lesson.title;
     document.getElementById('mission-desc').innerHTML = lesson.desc;
 
-    // Boss Variant button
+    // Back to Avaliação 04/01 & Boss Variant buttons
+    document.getElementById('btn-back-exam04')?.classList.toggle('hidden', !isExam04);
     const varBtn = document.getElementById('btn-boss-variant');
     if (varBtn) varBtn.classList.toggle('hidden', !lesson.hasVariants);
 
@@ -274,7 +294,7 @@ document.addEventListener('DOMContentLoaded', () => {
         ? '<span class="prereq-link pending">Validar conhecimento anterior</span>'
         : '';
       prereqEl.innerHTML = priorBadge + (prereqs.length > 0 ? '<span>Pré-requisitos:</span>' + prereqs.map((pid) => {
-        const pl = LESSONS.find((x) => x.id === pid);
+        const pl = getAllLessons().find((x) => x.id === pid);
         const done = ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(pid));
         return `<button class="prereq-link ${done ? 'done' : 'pending'}" data-goto="${pid}">${done ? '✓' : '○'} ${esc(pl ? pl.id : pid)}</button>`;
       }).join('') : '');
@@ -305,9 +325,18 @@ document.addEventListener('DOMContentLoaded', () => {
     const alreadyDone = ['assisted', 'clean', 'reviewing', 'fixed'].includes(State.getLessonRadarState(lesson.id));
     execBtn.textContent = alreadyDone ? 'Rever (Auto)' : 'Demo (0 XP)';
 
-    const allIdx = LESSONS.findIndex((l) => l.id === lesson.id);
+    // Modo "Só man e --help" em S1-05 a S1-14: oculta Dica 1, Dica 2, Solução e Demo
+    ['btn-hint-concept', 'btn-hint-cmds', 'btn-solution', 'btn-exec-solution'].forEach((id) => {
+      const b = document.getElementById(id);
+      if (b) {
+        b.disabled = manOnlyActive;
+        b.classList.toggle('hidden', manOnlyActive);
+      }
+    });
+
+    const allIdx = allLessons.findIndex((l) => l.id === lesson.id);
     document.getElementById('btn-prev-lesson').disabled = allIdx <= 0;
-    document.getElementById('btn-next-lesson').disabled = allIdx >= LESSONS.length - 1;
+    document.getElementById('btn-next-lesson').disabled = allIdx >= allLessons.length - 1;
 
     // Reset drawers & completion banner
     ['drawer-hint-concept', 'drawer-hint-cmds', 'drawer-solution', 'drawer-why'].forEach((id) => document.getElementById(id).classList.add('hidden'));
@@ -428,9 +457,10 @@ document.addEventListener('DOMContentLoaded', () => {
         : cleanNow
         ? `EXECUTADO SEM AJUDA! "${currentLesson.id} · ${currentLesson.title}"`
         : `Concluída (Assistida): "${currentLesson.id} · ${currentLesson.title}"`;
+      const xpTag = currentLesson.track === 'exam04' ? ' S1' : currentLesson.optional ? ' SRE' : '';
       document.getElementById('complete-sub').textContent = res.isFirst
-        ? `+${res.earned}${currentLesson.optional ? ' SRE' : ''} XP • ${cleanNow ? `Próxima revisão SRS em ${res.nextDays} dia(s).` : 'Vitória Assistida: volta para nova tentativa independente em ~24h!'}`
-        : `+${res.earned}${currentLesson.optional ? ' SRE' : ''} XP • Revisão concluída! Próxima revisão em ${res.nextDays} dia(s).`;
+        ? `+${res.earned}${xpTag} XP • ${cleanNow ? `Próxima revisão SRS em ${res.nextDays} dia(s).` : 'Vitória Assistida: volta para nova tentativa independente em ~24h!'}`
+        : `+${res.earned}${xpTag} XP • Revisão concluída! Próxima revisão em ${res.nextDays} dia(s).`;
       document.getElementById('complete-golden').innerHTML =
         currentLesson.goldenRule ? `⭐ <strong>Regra de Ouro:</strong> ${esc(currentLesson.goldenRule)}` : '';
 
@@ -1298,6 +1328,7 @@ document.addEventListener('DOMContentLoaded', () => {
   function switchMode(mode) {
     activeMode = mode;
     if (sprintTimerIv && mode !== 'sprint') clearInterval(sprintTimerIv);
+    if (Exam04UI && mode !== 'exam04') Exam04UI.stopTheoryTimer();
     document.querySelectorAll('.mode-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === mode));
     document.querySelectorAll('.view-container').forEach((v) => v.classList.remove('active'));
     document.getElementById(`view-${mode}`).classList.add('active');
@@ -1305,6 +1336,7 @@ document.addEventListener('DOMContentLoaded', () => {
     if (mode === 'sprint') startSprint(sprintFilter);
     if (mode === 'bughunt') renderBugHunt();
     if (mode === 'cheatsheet') renderCheatsheet();
+    if (mode === 'exam04' && Exam04UI) Exam04UI.render();
     if (mode === 'lab') document.getElementById('term-input')?.focus();
   }
 
@@ -1367,10 +1399,12 @@ document.addEventListener('DOMContentLoaded', () => {
   document.getElementById('btn-why')?.addEventListener('click', () => toggleDrawer('drawer-why', 'btn-why', false));
   document.getElementById('btn-exec-solution')?.addEventListener('click', runAutoSolution);
 
-  // Boss Variant button
+  // Boss Variant & Back to Avaliação 04/01 buttons
+  document.getElementById('btn-back-exam04')?.addEventListener('click', () => switchMode('exam04'));
   document.getElementById('btn-boss-variant')?.addEventListener('click', () => {
-    if (currentLesson && currentLesson.hasVariants && generateBossVariant) {
-      const summary = generateBossVariant(currentLesson.id);
+    const gen = window.PG2.generateBossVariant;
+    if (currentLesson && currentLesson.hasVariants && gen) {
+      const summary = gen(currentLesson.id);
       loadLesson(currentLesson.id);
       showToast('🎲', 'Nova Variante Sorteada!', summary || 'Novos parâmetros gerados sem decoreba!', 'badge');
     }
@@ -1378,8 +1412,9 @@ document.addEventListener('DOMContentLoaded', () => {
 
   // Navigation
   function goRelative(delta) {
-    const idx = LESSONS.findIndex((l) => l.id === currentLesson.id);
-    const next = LESSONS[idx + delta];
+    const all = getAllLessons();
+    const idx = all.findIndex((l) => l.id === currentLesson.id);
+    const next = all[idx + delta];
     if (next) loadLesson(next.id);
   }
   document.getElementById('btn-prev-lesson')?.addEventListener('click', () => goRelative(-1));
@@ -1486,7 +1521,8 @@ document.addEventListener('DOMContentLoaded', () => {
     if (confirm('Deseja zerar todo o seu progresso, XP, Caderno de Erros, Telemetria e revisões SRS para começar do zero?')) {
       State.resetAll();
       if (activeMode !== 'lab') switchMode('lab');
-      loadLesson(LESSONS[0].id);
+      loadLesson(getAllLessons()[0].id);
+      if (Exam04UI && activeMode === 'exam04') Exam04UI.render();
       showToast('↺', 'Começando do zero!', 'Progresso zerado — boa jornada a partir da M01.', 'ok');
     }
   }
@@ -1533,7 +1569,13 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Init Terminal & Boot First Lesson
+  // Init Exam04 Tab + Terminal & Boot First Lesson
+  if (Exam04UI) {
+    Exam04UI.init((missionId) => {
+      switchMode('lab');
+      loadLesson(missionId);
+    });
+  }
   if (TerminalUI.setOnNextRequested) {
     TerminalUI.setOnNextRequested(() => {
       if (activeMode !== 'lab' || !missionAlreadyWonThisLoad) return false;

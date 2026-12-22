@@ -724,4 +724,210 @@ CONTRASTE:
 USO:
   lsblk -f         # árvore de discos, partições, FSTYPE, LABEL, UUID e MOUNTPOINTS
   findmnt          # hierarquia real do que está montado agora`,
+
+  /* ---- Páginas de Manual da Avaliação Semana 01 (Modo Só man e --help) ---- */
+  ls: `LS(1) — Lista conteúdo de diretórios
+SINOPSE:
+  ls [OPÇÃO]... [ARQUIVO]...
+OPÇÕES PRINCIPAIS:
+  -l   formato longo (permissões, dono, tamanho, data)
+  -a   mostra arquivos ocultos (iniciados por .)
+  -h   tamanhos legíveis por humanos (K, M, G)
+  -R   lista subdiretórios recursivamente
+  -S   ordena por tamanho (maior primeiro; -r inverte)
+EXEMPLOS:
+  ls -lahR ~/lab       # lista tudo detalhado, legível e recursivo
+  ls -lSr /var/log     # maiores logs no final da saída`,
+
+  cd: `CD(1) — Muda o diretório de trabalho atual (builtin do shell)
+SINOPSE:
+  cd [DIRETÓRIO]
+OPÇÕES / ATALHOS:
+  cd             volta para o diretório pessoal ($HOME / ~)
+  cd -           alterna para o diretório anterior ($OLDPWD)
+  cd ..          sobe um nível na árvore
+EXEMPLOS:
+  cd /home/aluno/lab/dados   # caminho absoluto (começa com /)
+  cd ../reports              # caminho relativo (parte do diretório atual)`,
+
+  pwd: `PWD(1) — Imprime o caminho absoluto do diretório atual
+SINOPSE:
+  pwd [-L | -P]
+EXEMPLOS:
+  pwd        # confirma onde você está antes de usar caminhos relativos ou rm
+  pwd -P     # resolve links simbólicos até o caminho físico real`,
+
+  tree: `TREE(1) — Exibe hierarquia de diretórios em forma de árvore
+SINOPSE:
+  tree [OPÇÃO]... [DIRETÓRIO]
+OPÇÕES PRINCIPAIS:
+  -L N   limita a profundidade a N níveis
+  -a     exibe arquivos ocultos
+  -d     exibe apenas diretórios
+EXEMPLOS:
+  tree ~/lab/app       # valida estrutura completa da aplicação
+  tree -L 2 /etc       # mostra apenas 2 níveis de profundidade`,
+
+  mkdir: `MKDIR(1) — Cria diretórios
+SINOPSE:
+  mkdir [OPÇÃO]... DIRETÓRIO...
+OPÇÕES PRINCIPAIS:
+  -p   cria diretórios pais automaticamente e não erra se já existir
+  -v   exibe cada diretório criado
+EXEMPLOS:
+  mkdir -p app/{bin,conf,logs,data/{in,out}}   # expansão de chaves (SEM espaço interno!)
+  mkdir -p ~/lab/app/reports`,
+
+  touch: `TOUCH(1) — Cria arquivo vazio ou atualiza timestamp de modificação
+SINOPSE:
+  touch ARQUIVO...
+EXEMPLOS:
+  touch ~/lab/app/conf/app.conf
+  touch ~/lab/novo_arquivo.txt`,
+
+  cp: `CP(1) — Copia arquivos e diretórios
+SINOPSE:
+  cp [OPÇÃO]... ORIGEM... DESTINO
+OPÇÕES PRINCIPAIS:
+  -r, -R   copia diretórios recursivamente
+  -p       preserva modo, dono e timestamps
+  -a       modo arquivo (-dR --preserve=all)
+  -i       pede confirmação antes de sobrescrever
+EXEMPLOS:
+  cp ~/lab/entrada/app.log ~/lab/app/logs/
+  cp -rp app app_backup`,
+
+  mv: `MV(1) — Move ou renomeia arquivos e diretórios
+SINOPSE:
+  mv [OPÇÃO]... ORIGEM DESTINO
+OPÇÕES PRINCIPAIS:
+  -i   confirma antes de sobrescrever destino existente
+  -n   nunca sobrescreve arquivo existente
+EXEMPLOS:
+  mv relatorio.tmp relatorio.txt         # renomeia na mesma pasta
+  mv ~/lab/app/tmp/a.log ~/lab/app/logs/ # move para outro diretório`,
+
+  rm: `RM(1) — Remove arquivos ou diretórios
+SINOPSE:
+  rm [OPÇÃO]... ARQUIVO...
+OPÇÕES PRINCIPAIS:
+  -r, -R   remove diretórios e todo o conteúdo recursivamente
+  -i       pede confirmação (mais seguro!)
+  -f       força remoção sem perguntar (PERIGOSO com glob!)
+EXEMPLOS:
+  rm -ri pasta_antiga       # remove diretório com confirmação
+  rm -rf /tmp/app/*         # CUIDADO: nunca deixe espaço antes do *!`,
+
+  rmdir: `RMDIR(1) — Remove apenas diretórios VAZIOS
+SINOPSE:
+  rmdir DIRETÓRIO...
+EXEMPLOS:
+  rmdir ~/lab/app/tmp       # falha com segurança se ainda houver arquivos dentro
+  rmdir -p a/b/c            # remove cadeia de diretórios vazios`,
+
+  locate: `LOCATE(1) — Busca rápida de arquivos usando banco indexado
+SINOPSE:
+  locate [OPÇÃO]... PADRÃO
+OPÇÕES PRINCIPAIS:
+  -i   ignora maiúsculas/minúsculas
+  -c   apenas conta resultados
+NOTA:
+  locate NÃO lê o disco na hora — consulta um banco atualizado por updatedb.
+  Arquivos recém-criados só aparecem depois de rodar updatedb!
+EXEMPLOS:
+  locate app.log
+  locate -i acesso`,
+
+  updatedb: `UPDATEDB(8) — Atualiza o banco de dados usado pelo comando locate
+SINOPSE:
+  updatedb
+EXEMPLOS:
+  touch ~/lab/arquivo_novo.txt && updatedb && locate arquivo_novo.txt`,
+
+  cat: `CAT(1) — Concatena e exibe conteúdo de arquivos na saída padrão
+SINOPSE:
+  cat [OPÇÃO]... [ARQUIVO]...
+OPÇÕES PRINCIPAIS:
+  -n   numera todas as linhas
+  -b   numera apenas linhas não vazias
+ARMADILHA:
+  Evite cat em logs gigantes (GBs) — use less, head ou tail.
+EXEMPLOS:
+  cat /etc/hosts
+  cat -n ~/lab/app/reports/resumo_niveis.txt`,
+
+  head: `HEAD(1) — Exibe as primeiras linhas de um arquivo (padrão: 10)
+SINOPSE:
+  head [-n N] [ARQUIVO]...
+EXEMPLOS:
+  head -n 15 app.log           # 15 primeiras linhas
+  head -n 15 app.log | tail -n 1   # exatamente a 15ª linha!`,
+
+  tail: `TAIL(1) — Exibe as últimas linhas de um arquivo (padrão: 10)
+SINOPSE:
+  tail [-n N] [-f] [ARQUIVO]...
+OPÇÕES PRINCIPAIS:
+  -n N   mostra as últimas N linhas
+  -f     acompanha novas linhas em tempo real (follow)
+EXEMPLOS:
+  tail -n 3 app.log     # 3 últimas linhas
+  tail -f app.log       # acompanha em tempo real (Ctrl+C sai)`,
+
+  wc: `WC(1) — Conta linhas, palavras e bytes
+SINOPSE:
+  wc [OPÇÃO]... [ARQUIVO]...
+OPÇÕES PRINCIPAIS:
+  -l   conta linhas
+  -w   conta palavras
+  -c   conta bytes
+EXEMPLOS:
+  wc -l ~/lab/entrada/app.log
+  awk '$3=="WARN" && $4=="auth"' app.log | wc -l`,
+
+  awk: `AWK(1) — Linguagem de filtragem e extração por colunas
+SINOPSE:
+  awk [-F SEP] 'condição { ação }' [ARQUIVO]
+VARIÁVEIS ESPECIAIS:
+  $0   linha inteira       $1, $2, $3...   colunas (padrão: espaços)
+  NR   número da linha     NF              número de colunas da linha
+  -F   define separador de campos (ex: -F':' ou -F',')
+EXEMPLOS:
+  awk '{print $1, $3, $4}' app.log
+  awk '$1=="2026-12-28" && $3=="ERROR" && $4=="payment"' app.log`,
+
+  sort: `SORT(1) — Ordena linhas de texto
+SINOPSE:
+  sort [OPÇÃO]... [ARQUIVO]...
+OPÇÕES PRINCIPAIS:
+  -n   ordenação numérica (2 vem antes de 10)
+  -r   ordem reversa (decrescente)
+  -k N ordena pela coluna N
+  -u   remove linhas duplicadas
+EXEMPLOS:
+  awk '{print $4}' app.log | sort | uniq -c | sort -rn
+  sort -t',' -k2 -n dados.csv`,
+
+  uniq: `UNIQ(1) — Agrupa ou omite linhas repetidas ADJACENTES
+SINOPSE:
+  uniq [OPÇÃO]... [ARQUIVO]
+OPÇÕES PRINCIPAIS:
+  -c   mostra a contagem antes de cada linha
+  -d   exibe apenas linhas repetidas
+  -u   exibe apenas linhas únicas
+ARMADILHA:
+  uniq SÓ junta linhas vizinhas! Quase sempre precisa de sort ANTES.
+EXEMPLOS:
+  awk '{print $3}' app.log | sort | uniq -c
+  grep ERROR app.log | awk '{print $4}' | sort | uniq -c | sort -rn`,
+
+  cut: `CUT(1) — Extrai trechos/colunas de cada linha
+SINOPSE:
+  cut -d'DELIM' -fCAMPOS [ARQUIVO]
+OPÇÕES PRINCIPAIS:
+  -d   delimitador de campo único (ex: -d' ' ou -d':')
+  -f   campos a extrair (ex: -f1,3 ou -f4)
+  -c   corta por posição de caractere (ex: -c1-10)
+EXEMPLOS:
+  cut -d' ' -f3,4 app.log
+  cut -d':' -f1,7 /etc/passwd`,
 };

@@ -18,11 +18,19 @@ window.PG2.CATEGORIES = [
   { id: 'stage10', num: 10, icon: '🚨', label: '10 · Sala de Guerra',    fullTitle: '🚨 Etapa 10 · Sala de Guerra e simulados integrados', isBoss: true },
 ];
 
-// Trilha Opcional Isolada (5 missões E01–E05) — fora do EX200 e da progressão principal
+// Trilhas Opcionais Isoladas — fora do EX200 e da progressão principal
 window.PG2.OPTIONAL_TRACKS = [
   {
-    id: 'sre',
+    id: 'exam04',
     num: 11,
+    icon: '🎯',
+    label: 'Avaliação 04/01 (S1)',
+    fullTitle: '🎯 Preparação Avaliação 04/01 · Semana 01 Linux (S1-01–S1-14)',
+    isOptionalTrack: true,
+  },
+  {
+    id: 'sre',
+    num: 12,
     icon: '☕',
     label: 'Trilha SRE / JBoss',
     fullTitle: '☕ Especialização Opcional · SRE, Hardware, JVM, JBoss & TLS (E01–E05)',
@@ -135,20 +143,25 @@ window.PG2.LEGACY_TO_NEW_MAP = {
 window.PG2.normalizeMission = function (m) {
   const diffMap = { 1: 'beginner', 2: 'intermediate', 3: 'advanced' };
   const isSre = m.category === 'sre' || m.id.startsWith('E');
+  const isExam04 = m.category === 'exam04' || m.id.startsWith('S1-');
+  const isOpt = isSre || isExam04;
   const classification = Array.isArray(m.classification)
     ? m.classification
-    : isSre
-      ? ['Especialização SRE']
-      : ['EX200'];
+    : isExam04
+      ? ['Avaliação 04/01']
+      : isSre
+        ? ['Especialização SRE']
+        : ['EX200'];
 
-  const isEx200 = classification.some((c) => c === 'EX200' || c === 'Simulado EX200');
+  const isEx200 = !isOpt && classification.some((c) => c === 'EX200' || c === 'Simulado EX200');
   const isReadOnly = Boolean(m.isReadOnly);
 
   return Object.assign({}, m, {
     stageId: m.stageId || m.category,
+    track: m.track || (isExam04 ? 'exam04' : isSre ? 'sre' : 'core'),
     classification,
     isEx200,
-    optional: isSre,
+    optional: isOpt,
     objectiveIds: m.objectiveIds || [],
     prereqs: m.prereqs || [],
     prerequisites: m.prereqs || [],
@@ -162,6 +175,6 @@ window.PG2.normalizeMission = function (m) {
     isReadOnly,
     successEvidence: m.successEvidence || (m.steps || []).filter((s) => s.phase === 'verify' || s.phase === 'persist').map((s) => s.label),
     origin: m.origin || classification.join(' + '),
-    rhcsaWeight: isSre ? 0 : (isEx200 ? (m.rhcsaWeight || 10) : 0),
+    rhcsaWeight: isOpt ? 0 : (isEx200 ? (m.rhcsaWeight || 10) : 0),
   });
 };

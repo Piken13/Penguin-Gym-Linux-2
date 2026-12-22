@@ -1480,6 +1480,238 @@ code {
 .cheat-table td { padding: 10px; border-bottom: 1px solid var(--border); vertical-align: top; }
 
 /* =====================================================================
+   VIEW 5: AVALIAÇÃO 04/01 (SEMANA 01 LINUX — SERENE LINEAR/VERCEL UI)
+   ===================================================================== */
+.mode-btn-exam { color: #93c5fd; }
+.mode-btn-exam.active { color: #f8fafc; }
+
+.exam04-hero { margin-bottom: 16px; }
+.exam04-hero-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  flex-wrap: wrap;
+}
+.exam04-badges-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-bottom: 10px; }
+.exam04-toggle-pill {
+  height: 25px;
+  padding: 0 10px;
+  border-radius: 5px;
+  border: 1px solid var(--border-strong);
+  background: var(--bg);
+  color: var(--text-secondary);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  cursor: pointer;
+  transition: all 0.12s;
+}
+.exam04-toggle-pill:hover { color: var(--text-primary); border-color: var(--sky); }
+.exam04-toggle-pill.active {
+  background: var(--green-soft);
+  border-color: rgba(34, 197, 94, 0.45);
+  color: #86efac;
+}
+.exam04-ready-headline { display: flex; align-items: center; gap: 14px; }
+.exam04-pct-big {
+  font-family: var(--font-mono);
+  font-size: 36px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1;
+}
+.exam04-pct-big.info { color: var(--sky); }
+.exam04-pct-big.warn { color: var(--amber); }
+.exam04-pct-big.ok { color: var(--green); }
+.exam04-ready-title { font-size: 15.5px; font-weight: 600; color: var(--text-primary); }
+.exam04-ready-sub { font-size: 12.5px; color: var(--text-secondary); margin-top: 3px; }
+
+.exam04-meter-track {
+  height: 8px;
+  background: var(--bg);
+  border-radius: 99px;
+  overflow: hidden;
+  margin: 16px 0 14px;
+  border: 1px solid var(--border);
+}
+.exam04-meter-fill { height: 100%; border-radius: 99px; transition: width 0.3s ease; }
+.exam04-meter-fill.info { background: var(--sky); }
+.exam04-meter-fill.warn { background: var(--amber); }
+.exam04-meter-fill.ok { background: var(--green); }
+
+.exam04-pillars {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 8px;
+}
+.exam04-pillar {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 9px 11px;
+  text-align: left;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: border-color 0.12s;
+}
+.exam04-pillar:hover { border-color: var(--border-strong); color: var(--text-primary); }
+.exam04-pillar strong { font-family: var(--font-mono); font-size: 13px; color: var(--text-primary); }
+
+.exam04-subnav { margin-bottom: 16px; }
+.exam04-accordion { margin-bottom: 16px; }
+.exam04-two-col { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+.exam04-ul { padding-left: 18px; display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-secondary); }
+.exam04-section-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+.exam04-section-head h3 { font-size: 15.5px; font-weight: 600; }
+.exam04-section-head p, .exam04-muted { font-size: 12.5px; color: var(--text-secondary); margin-top: 3px; }
+.exam04-chk { width: 16px; height: 16px; accent-color: var(--green); cursor: pointer; flex-shrink: 0; margin-top: 2px; }
+.exam04-row-done td { opacity: 0.72; }
+
+.exam04-check-stack { display: flex; flex-direction: column; gap: 6px; margin-top: 10px; }
+.exam04-check-item, .exam04-check-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 13px;
+}
+.exam04-check-item { justify-content: flex-start; cursor: pointer; }
+.exam04-check-item.done, .exam04-check-row.done {
+  border-color: rgba(34, 197, 94, 0.3);
+  background: rgba(34, 197, 94, 0.05);
+}
+.exam04-check-item.done span, .exam04-check-row.done .exam04-check-main {
+  text-decoration: line-through;
+  color: var(--text-muted);
+}
+.exam04-check-label { display: flex; align-items: flex-start; gap: 10px; cursor: pointer; flex: 1; min-width: 0; }
+.exam04-check-main { font-size: 13px; color: var(--text-primary); }
+.exam04-check-meta { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); margin-top: 2px; }
+.exam04-check-group { margin-top: 14px; }
+.exam04-group-title {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+  margin-bottom: 6px;
+}
+.exam04-group-title span { color: var(--sky); }
+
+/* Cola da Véspera Notes */
+.exam04-note-form { display: flex; gap: 8px; margin-top: 10px; }
+.exam04-notes-list { display: flex; flex-direction: column; gap: 6px; margin-top: 12px; max-height: 220px; overflow-y: auto; }
+.exam04-note-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  background: var(--bg);
+  border: 1px solid var(--border);
+  font-size: 12.5px;
+}
+.exam04-note-date { font-family: var(--font-mono); font-size: 11px; color: var(--text-muted); flex-shrink: 0; }
+.exam04-note-text { flex: 1; font-family: var(--font-mono); font-size: 12px; color: #e2e8f0; }
+.exam04-note-del { color: var(--text-muted); padding: 2px 6px; border-radius: 4px; cursor: pointer; }
+.exam04-note-del:hover { color: #fca5a5; background: var(--red-soft); }
+.exam04-empty { padding: 14px; border-radius: 7px; border: 1px dashed var(--border); font-size: 12.5px; color: var(--text-muted); text-align: center; }
+
+/* Missions Grid (S1-01..S1-14) */
+.exam04-missions-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+.exam04-mission-card {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 14px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.exam04-mission-card.done { border-color: rgba(34, 197, 94, 0.35); background: rgba(34, 197, 94, 0.04); }
+.exam04-mission-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 8px; }
+.exam04-mission-title { display: flex; align-items: flex-start; gap: 8px; font-size: 13.5px; cursor: pointer; }
+.exam04-mission-obj { font-size: 12.5px; color: var(--text-secondary); line-height: 1.45; }
+.exam04-cmd-chips { display: flex; flex-wrap: wrap; gap: 5px; }
+.exam04-cmd-chips code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: #7dd3fc;
+}
+.exam04-trap {
+  font-size: 12px;
+  color: #fde68a;
+  background: rgba(245, 158, 11, 0.07);
+  border: 1px solid rgba(245, 158, 11, 0.2);
+  border-radius: 6px;
+  padding: 6px 9px;
+}
+.exam04-mission-foot {
+  margin-top: auto;
+  padding-top: 6px;
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 8px;
+}
+.exam04-status-txt { font-family: var(--font-mono); font-size: 11.5px; color: var(--text-muted); }
+
+/* Simulado Parte A Quiz */
+.exam04-sim-box {
+  background: var(--bg);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 16px;
+}
+.exam04-quiz-list { display: flex; flex-direction: column; gap: 10px; margin: 12px 0; }
+.exam04-q-card {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 12px 14px;
+}
+.exam04-q-card.ok { border-color: rgba(34, 197, 94, 0.4); }
+.exam04-q-card.bad { border-color: rgba(239, 68, 68, 0.4); }
+.exam04-q-title { font-size: 13.5px; margin-bottom: 8px; }
+.exam04-q-opts { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.exam04-q-opt {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  background: var(--bg);
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+.exam04-q-opt.selected { border-color: var(--sky); color: var(--text-primary); }
+.exam04-q-opt.correct-ans { border-color: var(--green); background: var(--green-soft); color: #bbf7d0; }
+.exam04-q-exp { margin-top: 8px; font-size: 12px; color: #93c5fd; font-family: var(--font-mono); }
+.exam04-quiz-foot { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* =====================================================================
    MODALS
    ===================================================================== */
 .modal-backdrop {
@@ -1649,6 +1881,7 @@ code {
   .lab-split.active { grid-template-columns: 1fr; height: auto; }
   .guide-pane { border-right: none; border-bottom: 1px solid var(--border); height: auto; }
   .workspace-pane { height: 70vh; }
-  .bughunt-grid, .cheatsheet-grid { grid-template-columns: 1fr; }
+  .bughunt-grid, .cheatsheet-grid, .exam04-two-col, .exam04-missions-grid, .exam04-q-opts { grid-template-columns: 1fr; }
+  .exam04-pillars { grid-template-columns: repeat(2, 1fr); }
   .radar-4states { grid-template-columns: repeat(2, 1fr); }
 }

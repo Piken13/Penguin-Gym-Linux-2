@@ -380,9 +380,9 @@ SwapFree:        2097152 kB`,
 
     const perms = node.permissions || (node.type === 'directory' ? 'rwxr-xr-x' : 'rw-r--r--');
     let slice = perms.slice(6, 9); // others
-    if (node.owner === 'user' || node.owner === 'penguin') {
+    if (node.owner === 'user' || node.owner === 'penguin' || node.owner === 'aluno' || (this.activeUser && node.owner === this.activeUser)) {
       slice = perms.slice(0, 3);
-    } else if (node.group === 'user' || node.group === 'adm' || node.group === 'sudo' || node.group === 'docker') {
+    } else if (node.group === 'user' || node.group === 'aluno' || node.group === 'adm' || node.group === 'sudo' || node.group === 'wheel' || node.group === 'docker') {
       slice = perms.slice(3, 6);
     }
 

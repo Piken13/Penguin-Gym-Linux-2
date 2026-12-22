@@ -1812,6 +1812,12 @@ class CommandEngine {
         case 'find':
           return this.cmdFind(args);
 
+        case 'locate':
+          return this.cmdLocate(args);
+
+        case 'updatedb':
+          return this.cmdUpdatedb(args);
+
         case 'head':
           return this.cmdHead(args, stdin);
 
@@ -3967,6 +3973,8 @@ Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds`,
     let minDepth = 0;
     let userFilter = null;
     let permFilter = null;
+    let sizeFilter = null;
+    let mtimeFilter = null;
     let deleteFound = false;
     let execTokens = null;
 
@@ -3993,6 +4001,10 @@ Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds`,
         userFilter = args[++i];
       } else if (args[i] === '-perm' && args[i + 1]) {
         permFilter = args[++i];
+      } else if (args[i] === '-size' && args[i + 1]) {
+        sizeFilter = args[++i];
+      } else if (args[i] === '-mtime' && args[i + 1]) {
+        mtimeFilter = args[++i];
       } else if (args[i] === '-delete') {
         deleteFound = true;
       } else if (args[i] === '-exec') {
@@ -4042,6 +4054,31 @@ Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds`,
         const oct = this.fs.permissionsToOctal(node.permissions).slice(1);
         if (oct !== permFilter && node.permissions !== permFilter) match = false;
       }
+      if (sizeFilter) {
+        const sm = sizeFilter.match(/^([+-]?)(\d+)([bcwkMG]?)$/);
+        if (sm) {
+          const op = sm[1];
+          const num = parseInt(sm[2], 10);
+          const unit = sm[3] || 'b';
+          const mult = unit === 'c' ? 1 : unit === 'w' ? 2 : unit === 'k' ? 1024 : unit === 'M' ? 1024 * 1024 : unit === 'G' ? 1024 * 1024 * 1024 : 512;
+          const threshold = num * mult;
+          const sz = node.type === 'directory' ? 4096 : (node.size !== undefined ? node.size : (node.content ? node.content.length : 0));
+          if (op === '+') { if (!(sz > threshold)) match = false; }
+          else if (op === '-') { if (!(sz < threshold)) match = false; }
+          else { if (Math.ceil(sz / mult) !== num) match = false; }
+        }
+      }
+      if (mtimeFilter) {
+        const mm = mtimeFilter.match(/^([+-]?)(\d+)$/);
+        if (mm) {
+          const op = mm[1];
+          const days = parseInt(mm[2], 10);
+          const age = node.mtimeDaysAgo !== undefined ? node.mtimeDaysAgo : 0;
+          if (op === '-') { if (!(age < days)) match = false; }
+          else if (op === '+') { if (!(age > days)) match = false; }
+          else { if (age !== days) match = false; }
+        }
+      }
 
       if (match) results.push(relPath);
 
@@ -4077,6 +4114,43 @@ Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds`,
     }
 
     return { output: results.join('\n'), code: 0 };
+  }
+
+  buildLocateSnapshot() {
+    const paths = [];
+    const walk = (node, fullPath) => {
+      if (!node) return;
+      if (fullPath !== '/') paths.push(fullPath);
+      if (node.type === 'directory' && node.children) {
+        for (const [name, child] of Object.entries(node.children)) {
+          walk(child, fullPath === '/' ? '/' + name : `${fullPath}/${name}`);
+        }
+      }
+    };
+    if (this.fs && this.fs.root) walk(this.fs.root, '/');
+    return paths.sort();
+  }
+
+  cmdUpdatedb() {
+    this.fs.locateDb = this.buildLocateSnapshot();
+    return { output: '', code: 0 };
+  }
+
+  cmdLocate(args) {
+    const ignoreCase = args.includes('-i') || args.includes('--ignore-case');
+    const clean = args.filter(a => !a.startsWith('-'));
+    if (clean.length === 0) {
+      return { output: 'locate: nenhum padrão especificado (uso: locate [-i] padrão)', code: 1, type: 'error' };
+    }
+    if (!Array.isArray(this.fs.locateDb)) {
+      this.fs.locateDb = this.buildLocateSnapshot();
+    }
+    const needle = ignoreCase ? clean[0].toLowerCase() : clean[0];
+    const hits = this.fs.locateDb.filter(pathStr => {
+      const hay = ignoreCase ? pathStr.toLowerCase() : pathStr;
+      return hay.includes(needle);
+    });
+    return { output: hits.join('\n'), code: hits.length > 0 ? 0 : 1 };
   }
 
   cmdHead(args, stdin) {
@@ -5253,23 +5327,60 @@ ${h ? '24K' : '24'}\t.`,
       };
     };
 
-    const filterMatch = body.match(/^\/(.+?)\/\s*\{(.*)\}$/s);
-    const condMatch = body.match(/^(\$\d+|NR)\s*(==|!=|>=|<=|>|<)\s*([^{}]+?)\s*\{(.*)\}$/s);
-    const filterOnlyMatch = body.match(/^\/(.+?)\/$/s);
-    const condOnlyMatch = body.match(/^(\$\d+|NR)\s*(==|!=|>=|<=|>|<)\s*([^{}]+?)$/s);
+    const buildCompoundCond = (expr) => {
+      const orParts = expr.split(/\s*\|\|\s*/);
+      const orFns = orParts.map((orP) => {
+        const andParts = orP.split(/\s*&&\s*/);
+        const andFns = andParts.map((atom) => {
+          const a = atom.trim();
+          const rm = a.match(/^\/(.+)\/$/);
+          if (rm) {
+            const rx = new RegExp(rm[1]);
+            return (_fields, line) => rx.test(line);
+          }
+          const cm = a.match(/^(\$\d+|NR|NF)\s*(==|!=|>=|<=|>|<|~|!~)\s*(.+)$/);
+          if (!cm) return null;
+          if (cm[2] === '~' || cm[2] === '!~') {
+            const rxStr = cm[3].trim().replace(/^\/|\/$/g, '').replace(/^['"]|['"]$/g, '');
+            const rx = new RegExp(rxStr);
+            const col = cm[1] === 'NR' ? -1 : parseInt(cm[1].slice(1), 10);
+            return (fields, line, nr) => {
+              const v = col === -1 ? String(nr) : (col === 0 ? line : (fields[col - 1] || ''));
+              return cm[2] === '~' ? rx.test(v) : !rx.test(v);
+            };
+          }
+          return buildFieldCond(cm[1], cm[2], cm[3]);
+        });
+        if (andFns.some(f => !f)) return null;
+        return (fields, line, nr) => andFns.every(fn => fn(fields, line, nr));
+      });
+      if (orFns.some(f => !f)) return null;
+      return (fields, line, nr) => orFns.some(fn => fn(fields, line, nr));
+    };
 
-    if (filterMatch) {
+    const filterMatch = body.match(/^\/(.+?)\/\s*\{(.*)\}$/s);
+    const compoundBlockMatch = body.match(/^([^{}]+?)\s*\{(.*)\}$/s);
+    const filterOnlyMatch = body.match(/^\/(.+?)\/$/s);
+    const hasCondOp = /(==|!=|>=|<=|>|<|~)/.test(body);
+
+    if (filterMatch && !body.slice(0, body.indexOf('{')).includes('&&') && !body.slice(0, body.indexOf('{')).includes('||')) {
       filterRegex = new RegExp(filterMatch[1]);
       body = filterMatch[2].trim();
-    } else if (condMatch) {
-      fieldCond = buildFieldCond(condMatch[1], condMatch[2], condMatch[3]);
-      body = condMatch[4].trim();
-    } else if (filterOnlyMatch) {
+    } else if (compoundBlockMatch && /(==|!=|>=|<=|>|<|~|\/.+\/)/.test(compoundBlockMatch[1])) {
+      const fn = buildCompoundCond(compoundBlockMatch[1].trim());
+      if (fn) {
+        fieldCond = fn;
+        body = compoundBlockMatch[2].trim();
+      }
+    } else if (filterOnlyMatch && !body.includes('&&') && !body.includes('||')) {
       filterRegex = new RegExp(filterOnlyMatch[1]);
       body = 'print $0';
-    } else if (condOnlyMatch) {
-      fieldCond = buildFieldCond(condOnlyMatch[1], condOnlyMatch[2], condOnlyMatch[3]);
-      body = 'print $0';
+    } else if (!body.startsWith('{') && hasCondOp) {
+      const fn = buildCompoundCond(body);
+      if (fn) {
+        fieldCond = fn;
+        body = 'print $0';
+      }
     } else if (body.startsWith('{') && body.endsWith('}')) {
       body = body.slice(1, -1).trim();
     }
