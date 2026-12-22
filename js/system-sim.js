@@ -143,7 +143,7 @@ window.PG2 = window.PG2 || {};
       this.groups = Object.assign({ root: 0, wheel: 10 }, sc.groups || {});
       this.users = Object.assign({
         root: { uid: 0, gid: 0, groups: ['root'], shell: '/bin/bash', home: '/root' },
-      }, sc.users || {});
+      }, sc.user === 'aluno' ? { aluno: { uid: 1000, gid: 1000, groups: ['aluno'], shell: '/bin/bash', home: '/home/aluno' } } : {}, sc.users || {});
       this.flatpak = sc.flatpak || { userRemotes: {}, userApps: [], systemApps: [] };
 
       // Production Metrics & JBoss

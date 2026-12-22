@@ -62,11 +62,15 @@ window.PG2 = window.PG2 || {};
       dates: ['2026-12-28', '2026-12-29', '2026-12-30'],
       labDay: '2026-12-30',
       labModule: 'auth',
-      simSizeSpec: '+1M',
-      simSizeHuman: 'mais de 1 MB (ou dono devops)',
-      simMtimeSpec: '-7',
-      simMtimeHuman: 'nos últimos 7 dias',
-      simNameSpec: '"*.log"',
+      simR1Mode: 'user',
+      simR1User: 'devops',
+      simSizeSpec: '-user devops',
+      simSizeHuman: 'pertencentes ao dono devops',
+      simR2Mode: 'iname',
+      simR2Iname: '"*rel*"',
+      simMtimeSpec: '-iname "*rel*"',
+      simMtimeHuman: 'com "rel" no nome (ignorando maiúsculas/minúsculas)',
+      simNameSpec: '"*rel*"',
       simCountLevel: 'ERROR',
       simCountModule: 'orders',
       simTopLevel: 'ERROR',
@@ -202,12 +206,16 @@ window.PG2 = window.PG2 || {};
     // Expected find files for Simulado B
     const dadosEntries = Object.keys(vfsMeta).filter((p) => p.startsWith('/home/aluno/lab/dados/'));
     const sizeThreshold = cfg.simSizeSpec === '+500k' ? 500 * 1024 : 1024 * 1024;
-    const expectedR1 = dadosEntries.filter((p) => vfsMeta[p].size > sizeThreshold).sort();
-    const expectedR2 = dadosEntries.filter((p) => {
-      if (!p.endsWith('.log')) return false;
-      const age = vfsMeta[p].mtimeDaysAgo;
-      return cfg.simMtimeSpec === '+30' ? age > 30 : age < 7;
-    }).sort();
+    const expectedR1 = cfg.simR1Mode === 'user'
+      ? dadosEntries.filter((p) => vfsMeta[p].owner === cfg.simR1User).sort()
+      : dadosEntries.filter((p) => vfsMeta[p].size > sizeThreshold).sort();
+    const expectedR2 = cfg.simR2Mode === 'iname'
+      ? dadosEntries.filter((p) => p.split('/').pop().toLowerCase().includes('rel')).sort()
+      : dadosEntries.filter((p) => {
+          if (!p.endsWith('.log')) return false;
+          const age = vfsMeta[p].mtimeDaysAgo;
+          return cfg.simMtimeSpec === '+30' ? age > 30 : age < 7;
+        }).sort();
 
     return {
       variant: key,
@@ -604,10 +612,19 @@ window.PG2 = window.PG2 || {};
 
   function buildSimuladoTasks(env) {
     const c = env.cfg;
+    const r1Cmd = c.simR1Mode === 'user'
+      ? `find ~/lab/dados -type f -user ${c.simR1User} > ~/r1.txt`
+      : `find ~/lab/dados -type f -size ${c.simSizeSpec} > ~/r1.txt`;
+    const r2Cmd = c.simR2Mode === 'iname'
+      ? `find ~/lab/dados -iname ${c.simR2Iname} > ~/r2.txt`
+      : `find ~/lab/dados -name ${c.simNameSpec} -mtime ${c.simMtimeSpec} > ~/r2.txt`;
+    const r2Desc = c.simR2Mode === 'iname'
+      ? `Salvar em ~/r2.txt os arquivos de ~/lab/dados ${c.simMtimeHuman}`
+      : `Salvar em ~/r2.txt os arquivos .log de ~/lab/dados modificados ${c.simMtimeHuman}`;
     return [
       { num: 1, pts: 12, task: 'Ir para /home/aluno/lab/dados por caminho absoluto e voltar ao diretório pessoal com um comando', ref: 'cd /home/aluno/lab/dados && cd' },
-      { num: 2, pts: 12, task: `Salvar em ~/r1.txt os arquivos comuns com ${c.simSizeHuman} em ~/lab/dados`, ref: `find ~/lab/dados -type f -size ${c.simSizeSpec} > ~/r1.txt` },
-      { num: 3, pts: 12, task: `Salvar em ~/r2.txt os arquivos .log de ~/lab/dados modificados ${c.simMtimeHuman}`, ref: `find ~/lab/dados -name ${c.simNameSpec} -mtime ${c.simMtimeSpec} > ~/r2.txt` },
+      { num: 2, pts: 12, task: `Salvar em ~/r1.txt os arquivos comuns ${c.simR1Mode === 'user' ? c.simSizeHuman : 'com ' + c.simSizeHuman} em ~/lab/dados`, ref: r1Cmd },
+      { num: 3, pts: 12, task: r2Desc, ref: r2Cmd },
       { num: 4, pts: 12, task: `Gravar em ~/r3.txt quantas linhas ${c.simCountLevel} do módulo ${c.simCountModule} existem em app.log`, ref: `awk '$3=="${c.simCountLevel}" && $4=="${c.simCountModule}"' ~/lab/entrada/app.log | wc -l > ~/r3.txt` },
       { num: 5, pts: 12, task: `Gravar em ~/r4.txt os três módulos com mais ${c.simTopLevel}, com a contagem`, ref: `grep ${c.simTopLevel} ~/lab/entrada/app.log | awk '{print $4}' | sort | uniq -c | sort -rn | head -n 3 > ~/r4.txt` },
     ];
@@ -647,7 +664,7 @@ window.PG2 = window.PG2 || {};
           { id: 'etc', phase: 'observe', label: 'Inspecionar configurações em /etc e logs em /var/log', failHint: 'Execute ls /etc e ls /var/log.', check: (s) => s.cmdMatched(/ls\s+.*\/etc/) && s.cmdMatched(/ls\s+.*\/var\/log/) },
           { id: 'proc', phase: 'observe', label: 'Ler dados virtuais de CPU em /proc/cpuinfo', failHint: 'Execute head /proc/cpuinfo (ou cat /proc/cpuinfo).', check: (s) => s.cmdMatched(/(head|cat|less)\s+.*\/proc\/cpuinfo/) },
           { id: 'optusr', phase: 'act', label: 'Listar programas em /opt e /usr/bin', failHint: 'Execute ls /opt e ls /usr/bin.', check: (s) => s.cmdMatched(/ls\s+.*\/opt/) && s.cmdMatched(/ls\s+.*\/usr\/bin/) },
-          { id: 'tmp', phase: 'verify', label: 'Criar um arquivo temporário em /tmp', failHint: 'Crie um arquivo em /tmp, ex: touch /tmp/teste_fhs.txt.', check: (s) => Object.keys(s.files).some((k) => k.startsWith('/tmp/') && !k.endsWith('/')) || s.cmdMatched(/(touch|echo\s+.*>)\s*\/tmp\/\S+/) },
+          { id: 'tmp', phase: 'verify', label: 'Criar um arquivo temporário em /tmp', failHint: 'Crie um arquivo em /tmp, ex: touch /tmp/teste_fhs.txt.', check: (s) => s.cmdMatched(/(touch|echo|cp|mv|>).*\/tmp\/\S+/) && Object.keys(s.files).some((k) => k.startsWith('/tmp/')) },
         ],
       },
       {
@@ -666,10 +683,10 @@ window.PG2 = window.PG2 || {};
         scenario: baseScenario,
         solution: ['pwd', 'cd /home/aluno/lab/entrada', 'cd ../dados', 'cd -', 'cd ~', 'ls -lahR ~/lab', 'tree ~/lab'],
         steps: [
-          { id: 'abs', phase: 'observe', label: 'Confirmar posição (pwd) e ir por caminho absoluto (/home/aluno/lab/entrada)', failHint: 'Execute pwd e cd /home/aluno/lab/entrada.', check: (s) => s.cmdMatched(/^pwd\b/) && s.cmdMatched(/^cd\s+\/home\/aluno\/lab\//) },
+          { id: 'abs', phase: 'observe', label: 'Confirmar posição (pwd) e ir por caminho absoluto (/home/aluno/lab/entrada)', failHint: 'Execute pwd e cd /home/aluno/lab/entrada.', check: (s) => s.cmdMatched(/^pwd\b/) && s.cmdMatched(/^cd\s+\/home\/aluno\/lab(\/\S*)?/) },
           { id: 'rel', phase: 'act', label: 'Navegar por caminho relativo (cd .. ou ../dados) e alternar com cd -', failHint: 'Use cd ../dados (ou cd ..) e depois cd -.', check: (s) => s.cmdMatched(/^cd\s+\.\./) && s.cmdMatched(/^cd\s+-/) },
           { id: 'home', phase: 'act', label: 'Voltar para a home com cd ~ ou cd', failHint: 'Execute cd ~ ou apenas cd.', check: (s) => s.cmdMatched(/^cd(\s+~)?$/) && s.cwd === '/home/aluno' },
-          { id: 'list', phase: 'verify', label: 'Listar detalhes recursivos (ls -lahR) e visualizar árvore (tree)', failHint: 'Execute ls -lahR ~/lab e tree ~/lab.', check: (s) => s.cmdMatched(/^ls\s+-[a-zA-Z]*l[a-zA-Z]*R|^ls\s+-[a-zA-Z]*R[a-zA-Z]*l/) && s.cmdMatched(/^tree\b/) },
+          { id: 'list', phase: 'verify', label: 'Listar detalhes recursivos (ls -lahR) e visualizar árvore (tree)', failHint: 'Execute ls -lahR ~/lab e tree ~/lab.', check: (s) => s.cmdMatched(/^ls\s+(?=.*-[a-zA-Z]*l)(?=.*-[a-zA-Z]*R)/) && s.cmdMatched(/^tree\b/) },
         ],
       },
       {
@@ -1019,15 +1036,15 @@ window.PG2 = window.PG2 || {};
         diagram: 'Tarefa 1: cd /home/aluno/lab/dados && cd\nTarefa 2: ~/r1.txt (' + c.simSizeSpec + ') · Tarefa 3: ~/r2.txt (*.log, -mtime ' + c.simMtimeSpec + ')\nTarefa 4: ~/r3.txt (qtd ' + c.simCountLevel + ' ' + c.simCountModule + ') · Tarefa 5: ~/r4.txt (top 3 ' + c.simTopLevel + ')',
         objective: `Cumprir as 5 tarefas práticas da ${c.label} sem abrir editor e gerar ~/r1.txt a ~/r4.txt corretamente.`,
         hintConcept: 'Use find para r1.txt e r2.txt, awk/grep + wc -l para r3.txt, e grep + awk + sort + uniq -c + sort -rn + head -n 3 para r4.txt.',
-        hintCmds: `cd /home/aluno/lab/dados && cd · find ~/lab/dados -type f -size ${c.simSizeSpec} > ~/r1.txt · find ~/lab/dados -name ${c.simNameSpec} -mtime ${c.simMtimeSpec} > ~/r2.txt · awk '$3=="${c.simCountLevel}" && $4=="${c.simCountModule}"' ~/lab/entrada/app.log | wc -l > ~/r3.txt · grep ${c.simTopLevel} ~/lab/entrada/app.log | awk '{print $4}' | sort | uniq -c | sort -rn | head -n 3 > ~/r4.txt`,
+        hintCmds: `cd /home/aluno/lab/dados && cd · ${c.simR1Mode === 'user' ? `find ~/lab/dados -type f -user ${c.simR1User} > ~/r1.txt` : `find ~/lab/dados -type f -size ${c.simSizeSpec} > ~/r1.txt`} · ${c.simR2Mode === 'iname' ? `find ~/lab/dados -iname ${c.simR2Iname} > ~/r2.txt` : `find ~/lab/dados -name ${c.simNameSpec} -mtime ${c.simMtimeSpec} > ~/r2.txt`} · awk '$3=="${c.simCountLevel}" && $4=="${c.simCountModule}"' ~/lab/entrada/app.log | wc -l > ~/r3.txt · grep ${c.simTopLevel} ~/lab/entrada/app.log | awk '{print $4}' | sort | uniq -c | sort -rn | head -n 3 > ~/r4.txt`,
         trap: 'Esquecer aspas em "*.log", esquecer unidade no -size, errar sinal do -mtime ou esquecer sort antes de uniq -c.',
         goldenRule: 'Na prova, revise cada arquivo gerado com cat ~/r1.txt ~/r2.txt ~/r3.txt ~/r4.txt antes de entregar!',
         scenario: baseScenario,
         solution: [
           'cd /home/aluno/lab/dados',
           'cd',
-          `find ~/lab/dados -type f -size ${c.simSizeSpec} > ~/r1.txt`,
-          `find ~/lab/dados -name ${c.simNameSpec} -mtime ${c.simMtimeSpec} > ~/r2.txt`,
+          c.simR1Mode === 'user' ? `find ~/lab/dados -type f -user ${c.simR1User} > ~/r1.txt` : `find ~/lab/dados -type f -size ${c.simSizeSpec} > ~/r1.txt`,
+          c.simR2Mode === 'iname' ? `find ~/lab/dados -iname ${c.simR2Iname} > ~/r2.txt` : `find ~/lab/dados -name ${c.simNameSpec} -mtime ${c.simMtimeSpec} > ~/r2.txt`,
           `awk '$3=="${c.simCountLevel}" && $4=="${c.simCountModule}"' ~/lab/entrada/app.log | wc -l > ~/r3.txt`,
           `grep ${c.simTopLevel} ~/lab/entrada/app.log | awk '{print $4}' | sort | uniq -c | sort -rn | head -n 3 > ~/r4.txt`,
         ],
@@ -1035,22 +1052,26 @@ window.PG2 = window.PG2 || {};
           {
             id: 't1', phase: 'act',
             label: 'Tarefa 1 (12 pts): Ir para /home/aluno/lab/dados por caminho absoluto e voltar ao diretório pessoal com um comando',
-            failHint: 'Execute cd /home/aluno/lab/dados e depois cd (ou cd ~).',
+            failHint: 'Execute cd /home/aluno/lab/dados e depois cd (ou cd /home/aluno/lab/dados && cd).',
             check: (s) => {
+              const chained = s.cmdHistory.some((x) => /cd\s+\/home\/aluno\/lab\/dados\/?\s*(?:&&|;)\s*cd(?:\s+~)?\s*$/.test(x.trim()));
+              if (chained && s.cwd === '/home/aluno') return true;
               const i1 = s.cmdHistory.findIndex((x) => /^cd\s+\/home\/aluno\/lab\/dados\/?$/.test(x.trim()));
               return i1 >= 0 && s.cmdHistory.slice(i1 + 1).some((x) => /^cd(\s+~)?$/.test(x.trim())) && s.cwd === '/home/aluno';
             },
           },
           {
             id: 't2', phase: 'act',
-            label: `Tarefa 2 (12 pts): Salvar em ~/r1.txt os arquivos comuns com ${c.simSizeHuman} em ~/lab/dados`,
-            failHint: `Verifique ~/r1.txt (esperados ${env.expected.expectedR1.length} arquivos com -type f -size ${c.simSizeSpec}).`,
+            label: `Tarefa 2 (12 pts): Salvar em ~/r1.txt os arquivos comuns ${c.simR1Mode === 'user' ? c.simSizeHuman : 'com ' + c.simSizeHuman} em ~/lab/dados`,
+            failHint: `Verifique ~/r1.txt (esperados ${env.expected.expectedR1.length} arquivos com ${c.simR1Mode === 'user' ? `-type f -user ${c.simR1User}` : `-type f -size ${c.simSizeSpec}`}).`,
             check: (s) => fileListMatches(getFileContent(s, '/home/aluno/r1.txt'), env.expected.expectedR1),
           },
           {
             id: 't3', phase: 'act',
-            label: `Tarefa 3 (12 pts): Salvar em ~/r2.txt os arquivos .log de ~/lab/dados modificados ${c.simMtimeHuman}`,
-            failHint: `Verifique ~/r2.txt (esperados ${env.expected.expectedR2.length} arquivos .log com -mtime ${c.simMtimeSpec}).`,
+            label: c.simR2Mode === 'iname'
+              ? `Tarefa 3 (12 pts): Salvar em ~/r2.txt os arquivos de ~/lab/dados ${c.simMtimeHuman}`
+              : `Tarefa 3 (12 pts): Salvar em ~/r2.txt os arquivos .log de ~/lab/dados modificados ${c.simMtimeHuman}`,
+            failHint: `Verifique ~/r2.txt (esperados ${env.expected.expectedR2.length} arquivos).`,
             check: (s) => fileListMatches(getFileContent(s, '/home/aluno/r2.txt'), env.expected.expectedR2),
           },
           {

@@ -208,8 +208,18 @@ window.PG2 = window.PG2 || {};
         <span class="status-tag ${d.shell === '/sbin/nologin' ? 'warn' : 'info'}">${esc(d.shell.replace('/sbin/', '').replace('/bin/', ''))}</span>
       </div>`).join('');
 
-    const fileKeys = Object.keys(sim.files).filter((k) => !k.includes('/usr/share/dict') && !k.startsWith('/proc/'));
+    const isExam04 = Boolean(sim.lesson && sim.lesson.track === 'exam04');
+    const fileKeys = Object.keys(sim.files)
+      .filter((k) => !k.includes('/usr/share/dict') && !k.startsWith('/proc/'))
+      .sort((a, b) => {
+        if (!isExam04) return 0;
+        const score = (p) => p.includes('/reports/') || /\/r[1-4]\.txt$/.test(p) ? 0 : p.startsWith('/home/aluno/') ? 1 : 2;
+        return score(a) - score(b);
+      });
     if (!sim.files[previewPath] && fileKeys.length) previewPath = fileKeys[0];
+    if (isExam04 && !previewPath.startsWith('/home/aluno/') && fileKeys.length && fileKeys[0].startsWith('/home/aluno/')) {
+      previewPath = fileKeys[0];
+    }
 
     const filesBtns = fileKeys.slice(0, 10).map((f) => `
       <button class="file-btn" data-preview="${esc(f)}">

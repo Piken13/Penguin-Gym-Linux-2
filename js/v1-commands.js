@@ -3386,7 +3386,7 @@ Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds`,
       const size = formatSize(child.size);
       const inodePrefix = showInode ? `${String(child.inode || 1000).padStart(6)} ` : '';
       const suffix = child.type === 'symlink' ? ` -> ${child.rawTarget || child.target}` : getSuffix(child);
-      return `${inodePrefix}${perm} ${child.links || 1} ${child.owner || 'user'} ${child.group || 'user'} ${String(size).padStart(6)} Jan 15 10:30 ${name}${suffix}`;
+      return `${inodePrefix}${perm} ${child.links || 1} ${child.owner || 'root'} ${child.group || 'root'} ${String(size).padStart(6)} Jan 15 10:30 ${name}${suffix}`;
     };
 
     const formatShortEntry = (name, child) => {
@@ -3423,8 +3423,8 @@ Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds`,
             name,
             inode: node.inode || 1001,
             permissions: 'rwxr-xr-x',
-            owner: node.owner || 'user',
-            group: node.group || 'user',
+            owner: node.owner || 'root',
+            group: node.group || 'root',
             size: 4096,
             mtime: node.mtime || 0,
             type: 'directory',
@@ -3855,6 +3855,8 @@ Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds`,
     let suppressFilename = false;
     let wordMatch = false;
     let quiet = false;
+    let afterCtx = 0;
+    let beforeCtx = 0;
     let pattern = null;
     const files = [];
 
@@ -3869,6 +3871,15 @@ Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds`,
       else if (a === '--no-filename') suppressFilename = true;
       else if (a === '--word-regexp') wordMatch = true;
       else if (a === '--quiet' || a === '--silent') quiet = true;
+      else if (a === '-A' && args[i + 1] !== undefined) afterCtx = Math.max(0, parseInt(args[++i], 10) || 0);
+      else if (/^-A\d+$/.test(a)) afterCtx = Math.max(0, parseInt(a.slice(2), 10) || 0);
+      else if (a.startsWith('--after-context=')) afterCtx = Math.max(0, parseInt(a.slice(16), 10) || 0);
+      else if (a === '-B' && args[i + 1] !== undefined) beforeCtx = Math.max(0, parseInt(args[++i], 10) || 0);
+      else if (/^-B\d+$/.test(a)) beforeCtx = Math.max(0, parseInt(a.slice(2), 10) || 0);
+      else if (a.startsWith('--before-context=')) beforeCtx = Math.max(0, parseInt(a.slice(17), 10) || 0);
+      else if (a === '-C' && args[i + 1] !== undefined) { const c = Math.max(0, parseInt(args[++i], 10) || 0); afterCtx = c; beforeCtx = c; }
+      else if (/^-C\d+$/.test(a)) { const c = Math.max(0, parseInt(a.slice(2), 10) || 0); afterCtx = c; beforeCtx = c; }
+      else if (a.startsWith('--context=')) { const c = Math.max(0, parseInt(a.slice(10), 10) || 0); afterCtx = c; beforeCtx = c; }
       else if (a === '-e' && args[i + 1] !== undefined) pattern = args[++i];
       else if (a.startsWith('-') && !a.startsWith('--') && a.length > 1) {
         if (a.includes('i')) ignoreCase = true;
@@ -3899,19 +3910,43 @@ Nmap done: 1 IP address (1 host up) scanned in 0.08 seconds`,
     const perFileCounts = [];
 
     const checkContent = (content, prefix = '', targetLabel = '') => {
-      const lines = (content || '').split('\n');
+      const rawLines = (content || '').split('\n');
+      const lines = rawLines.length > 0 && rawLines[rawLines.length - 1] === '' ? rawLines.slice(0, -1) : rawLines;
       let fileMatches = 0;
+      const matchIndices = new Set();
       lines.forEach((line, idx) => {
-        if (!line && idx === lines.length - 1) return;
         const isMatch = reg.test(line);
         if (invertMatch ? !isMatch : isMatch) {
           fileMatches++;
-          let out = line;
+          matchIndices.add(idx);
+        }
+      });
+      if (countOnly || filesWithMatches || quiet || (beforeCtx === 0 && afterCtx === 0)) {
+        matchIndices.forEach((idx) => {
+          let out = lines[idx];
           if (showLineNum) out = `${idx + 1}:${out}`;
           if (prefix) out = `${prefix}:${out}`;
           matchedLines.push(out);
-        }
-      });
+        });
+      } else if (matchIndices.size > 0) {
+        const includeSet = new Set();
+        matchIndices.forEach((idx) => {
+          for (let k = Math.max(0, idx - beforeCtx); k <= Math.min(lines.length - 1, idx + afterCtx); k++) {
+            includeSet.add(k);
+          }
+        });
+        const sortedIdx = Array.from(includeSet).sort((a, b) => a - b);
+        let prevIdx = -1;
+        sortedIdx.forEach((idx) => {
+          if (prevIdx !== -1 && idx > prevIdx + 1) matchedLines.push('--');
+          const sep = matchIndices.has(idx) ? ':' : '-';
+          let out = lines[idx];
+          if (showLineNum) out = `${idx + 1}${sep}${out}`;
+          if (prefix) out = `${prefix}${sep}${out}`;
+          matchedLines.push(out);
+          prevIdx = idx;
+        });
+      }
       if (fileMatches > 0 && targetLabel && !matchedFileNames.includes(targetLabel)) {
         matchedFileNames.push(targetLabel);
       }

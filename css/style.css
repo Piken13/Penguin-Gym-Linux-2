@@ -374,7 +374,8 @@ code {
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 8px 10px;
   margin-bottom: 10px;
 }
 .guide-meta-text {
@@ -658,6 +659,8 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .btn-subtle:hover:not(:disabled), .btn-nav:hover:not(:disabled) {
   color: var(--text-primary);
@@ -678,6 +681,8 @@ code {
   display: inline-flex;
   align-items: center;
   gap: 6px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 .btn-accent:hover, .btn-primary-big:hover { opacity: 0.9; }
 
@@ -1174,8 +1179,8 @@ code {
   border-radius: var(--radius);
   padding: 14px 16px;
 }
-.insp-card.alert { border-color: rgba(239, 68, 68, 0.45); }
-.insp-card.warn { border-color: rgba(245, 158, 11, 0.4); }
+.insp-card.alert, .insp-card.alert-red { border-color: rgba(239, 68, 68, 0.45); }
+.insp-card.warn, .insp-card.alert-amber { border-color: rgba(245, 158, 11, 0.4); }
 .insp-card-title {
   font-size: 11.5px;
   font-weight: 600;
@@ -1884,4 +1889,9 @@ code {
   .bughunt-grid, .cheatsheet-grid, .exam04-two-col, .exam04-missions-grid, .exam04-q-opts { grid-template-columns: 1fr; }
   .exam04-pillars { grid-template-columns: repeat(2, 1fr); }
   .radar-4states { grid-template-columns: repeat(2, 1fr); }
+}
+
+@media (max-width: 780px) {
+  .topbar-clean { height: auto; flex-wrap: wrap; padding: 8px 12px; gap: 6px; }
+  .tb-nav { order: 3; width: 100%; justify-content: center; overflow-x: auto; }
 }

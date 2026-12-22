@@ -504,14 +504,23 @@ window.PG2 = window.PG2 || {};
     if (isSreDone('E05')) unlockBadge('sre_boss');
   }
 
-  function addXP(amount, label = null, isBonus = false, isSre = false) {
+  function addXP(amount, label = null, isBonus = false, trackOrIsSre = false) {
     if (amount <= 0) return 0;
-    if (isSre) {
+    const track = trackOrIsSre === true ? 'sre' : (typeof trackOrIsSre === 'string' ? trackOrIsSre : 'core');
+    if (track === 'sre') {
       state.sreXp = (state.sreXp || 0) + amount;
       markDailyActivity();
       save();
       if (window.PG2.floatXP) window.PG2.floatXP(label || `+${amount} SRE XP`, true);
       evaluateBadges();
+      return amount;
+    }
+    if (track === 'exam04') {
+      const ex = ensureExam04();
+      ex.xp = (ex.xp || 0) + amount;
+      markDailyActivity();
+      save();
+      if (window.PG2.floatXP) window.PG2.floatXP(label || `+${amount} S1 XP`, true);
       return amount;
     }
 
@@ -555,7 +564,11 @@ window.PG2 = window.PG2 || {};
       return { earned: 0, isFirst: false, upgraded: false, isReview: false, nextDays: 0, demo: true };
     }
     const lesson = (window.PG2.LESSONS || []).find((l) => l.id === lessonId);
-    const isSre = Boolean(lesson && lesson.optional);
+    const isSre = Boolean(lesson && lesson.track === 'sre');
+    const isExam04 = Boolean(lesson && lesson.track === 'exam04');
+    const isOptionalTrack = isSre || isExam04;
+    const xpTrack = isExam04 ? 'exam04' : isSre ? 'sre' : 'core';
+    const xpTag = isExam04 ? 'S1 ' : isSre ? 'SRE ' : '';
     const already = state.completedLessons[lessonId];
     const wasRealDone = already && already.status !== 'validate_prior';
     const cleanNow = !openedSolution;
@@ -599,7 +612,7 @@ window.PG2 = window.PG2 || {};
         attempts: (already?.attempts || 0) + 1,
         migratedFrom: already?.migratedFrom,
       };
-      if (!isSre) {
+      if (!isOptionalTrack) {
         if (cleanNow) {
           state.combo = Math.min(10, state.combo + 1);
           if (state.combo > state.maxCombo) state.maxCombo = state.combo;
@@ -608,14 +621,12 @@ window.PG2 = window.PG2 || {};
         }
       }
       // Regra 12.1–12.2: Vitória Assistida dá progresso parcial; sucesso independente dá bônus maior
-    const isExam04 = Boolean(lesson && lesson.track === 'exam04');
-    const xpTag = isExam04 ? 'S1 ' : isSre ? 'SRE ' : '';
-    const xpToGrant = cleanNow ? Math.round(baseXp * 1.5) : Math.round(baseXp * 0.65);
+      const xpToGrant = cleanNow ? Math.round(baseXp * 1.5) : Math.round(baseXp * 0.65);
       const earned = addXP(
         xpToGrant,
         cleanNow ? `+${xpToGrant} ${xpTag}XP 🏆 SEM AJUDA` : `+${xpToGrant} ${xpTag}XP (Assistido)`,
         cleanNow,
-        isSre
+        xpTrack
       );
       bumpDaily();
       evaluateBadges();
@@ -635,13 +646,13 @@ window.PG2 = window.PG2 || {};
       status = reviewCount >= 3 ? 'fixed' : 'clean';
       upgraded = already.status === 'assisted' || (status === 'fixed' && already.status !== 'fixed');
       state.telemetry.reviewSuccesses += 1;
-      if (!isSre) {
+      if (!isOptionalTrack) {
         state.combo = Math.min(10, state.combo + 1);
         if (state.combo > state.maxCombo) state.maxCombo = state.combo;
       }
     } else {
       srsStage = 0;
-      if (!isSre) state.combo = 1;
+      if (!isOptionalTrack) state.combo = 1;
     }
 
     const nextDays = cleanNow ? SRS_INTERVALS[srsStage] : 1;
@@ -662,9 +673,9 @@ window.PG2 = window.PG2 || {};
       const revXp = Math.round(baseXp * (status === 'fixed' ? 1.8 : 1.25));
       earned = addXP(
         revXp,
-        status === 'fixed' ? `+${revXp} XP 🧠 RETIDO!` : `+${revXp} XP 🔁 REVISÃO SEM AJUDA`,
+        status === 'fixed' ? `+${revXp} ${xpTag}XP 🧠 RETIDO!` : `+${revXp} ${xpTag}XP 🔁 REVISÃO SEM AJUDA`,
         true,
-        isSre
+        xpTrack
       );
       bumpDaily();
     }
@@ -752,10 +763,24 @@ window.PG2 = window.PG2 || {};
     return next;
   }
 
+  function checkExam04AutoCriteria(ex) {
+    const data = window.PG2.EXAM04_DATA;
+    if (!data) return;
+    // crit:1 — Passou nas variantes A e B com >= 70% nas duas partes (>=28/40 e >=42/60)
+    const passA = (ex.theoryScores.A || 0) >= 28 && (ex.practicalScores.A || 0) >= 42;
+    const passB = (ex.theoryScores.B || 0) >= 28 && (ex.practicalScores.B || 0) >= 42;
+    if (passA && passB) ex.checkedItems['crit:1'] = true;
+    // crit:3 — Respondeu todos os 12 casos de Caça ao Bug S1
+    if (data.bugs.every((b) => Boolean(ex.solvedBugs[b.id] || ex.checkedItems[`bug:${b.id}`]))) {
+      ex.checkedItems['crit:3'] = true;
+    }
+  }
+
   function markExam04BugSolved(bugId) {
     const ex = ensureExam04();
     ex.solvedBugs[bugId] = { ts: Date.now() };
     ex.checkedItems[`bug:${bugId}`] = true;
+    checkExam04AutoCriteria(ex);
     markDailyActivity();
     save();
   }
@@ -771,6 +796,7 @@ window.PG2 = window.PG2 || {};
     const ex = ensureExam04();
     const prev = ex.theoryScores[variant] || 0;
     if (score > prev) ex.theoryScores[variant] = score;
+    checkExam04AutoCriteria(ex);
     markDailyActivity();
     save();
   }
@@ -779,6 +805,7 @@ window.PG2 = window.PG2 || {};
     const ex = ensureExam04();
     const prev = ex.practicalScores[variant] || 0;
     if (score > prev) ex.practicalScores[variant] = score;
+    checkExam04AutoCriteria(ex);
     markDailyActivity();
     save();
   }

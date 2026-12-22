@@ -491,7 +491,7 @@ window.PG2 = window.PG2 || {};
           <div class="surface-card">
             <div class="sprint-top">
               <span class="meta-badge">Caso #${bug.num} de ${data.bugs.length}</span>
-              <span class="meta-badge ${isSolved ? 'pill-rhcsa' : ''}">${isSolved ? '✓ Resolvido' : 'Pendente'}</span>
+              <span class="meta-badge ${isSolved ? 'pill-rhcsa' : ''}" id="exam04-bug-status">${isSolved ? '✓ Resolvido' : 'Pendente'}</span>
             </div>
             <pre class="code-preview" style="font-size:14px;color:#fca5a5;margin-bottom:14px;">$ ${esc(bug.cmd)}</pre>
             <div class="sprint-question">${esc(bug.question)}</div>
@@ -524,7 +524,7 @@ window.PG2 = window.PG2 || {};
         <div class="surface-card">
           <div class="sprint-top">
             <span class="meta-badge">${esc(card.fmtLabel)} · Carta ${drillIdx + 1}/${pool.length}</span>
-            <span class="meta-badge">${mastered ? '✓ Dominada' : 'Nova'} · Total dominadas: ${drillsMastered}/${data.drills.length}</span>
+            <span class="meta-badge" id="exam04-drill-status">${mastered ? '✓ Dominada' : 'Nova'} · Total dominadas: ${drillsMastered}/${data.drills.length}</span>
           </div>
           <div class="sprint-question">${esc(card.q)}</div>
           <div class="sprint-options">
@@ -899,6 +899,16 @@ window.PG2 = window.PG2 || {};
         if (fillEl) fillEl.style.width = `${rNow.pct}%`;
         if (bugPillar) bugPillar.textContent = `${rNow.pillars.bugs.done}/${rNow.pillars.bugs.total}`;
         if (bugTab) bugTab.textContent = `Caça ao Bug S1 (${rNow.pillars.bugs.done}/${rNow.pillars.bugs.total})`;
+        if (ok) {
+          const bugStatus = root.querySelector('#exam04-bug-status');
+          if (bugStatus) { bugStatus.textContent = '✓ Resolvido'; bugStatus.classList.add('pill-rhcsa'); }
+          const activeItem = root.querySelector(`[data-pick-bug="${activeBugIdx}"]`);
+          if (activeItem) {
+            activeItem.classList.add('solved');
+            const firstSpan = activeItem.querySelector('span');
+            if (firstSpan) firstSpan.textContent = '✓';
+          }
+        }
       });
     });
 
@@ -946,6 +956,10 @@ window.PG2 = window.PG2 || {};
         const drillTab = root.querySelector('[data-pmode="drills"]');
         if (subEl) subEl.textContent = `${rNow.done} de ${rNow.total} itens estudados/concluídos · Drills: ${rNow.drillsDone}/${rNow.drillsTotal} · Simulado: A ${rNow.bestTheory}/40 · B ${rNow.bestPractical}/60`;
         if (drillTab) drillTab.textContent = `Flash Drills S1 (${rNow.drillsDone}/${rNow.drillsTotal})`;
+        if (ok) {
+          const dStatus = root.querySelector('#exam04-drill-status');
+          if (dStatus) dStatus.textContent = `✓ Dominada · Total dominadas: ${rNow.drillsDone}/${rNow.drillsTotal}`;
+        }
       });
     });
     root.querySelector('#btn-drill-prev')?.addEventListener('click', () => {

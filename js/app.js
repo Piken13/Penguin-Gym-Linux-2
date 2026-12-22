@@ -334,9 +334,8 @@ document.addEventListener('DOMContentLoaded', () => {
       }
     });
 
-    const allIdx = allLessons.findIndex((l) => l.id === lesson.id);
-    document.getElementById('btn-prev-lesson').disabled = allIdx <= 0;
-    document.getElementById('btn-next-lesson').disabled = allIdx >= allLessons.length - 1;
+    document.getElementById('btn-prev-lesson').disabled = trackIdx <= 0;
+    document.getElementById('btn-next-lesson').disabled = trackIdx >= trackList.length - 1;
 
     // Reset drawers & completion banner
     ['drawer-hint-concept', 'drawer-hint-cmds', 'drawer-solution', 'drawer-why'].forEach((id) => document.getElementById(id).classList.add('hidden'));
@@ -1410,11 +1409,15 @@ document.addEventListener('DOMContentLoaded', () => {
     }
   });
 
-  // Navigation
+  // Navigation (scoped cleanly to active track: Core / SRE / Avaliação 04/01)
   function goRelative(delta) {
-    const all = getAllLessons();
-    const idx = all.findIndex((l) => l.id === currentLesson.id);
-    const next = all[idx + delta];
+    const list = currentLesson.track === 'exam04'
+      ? getExam04Lessons()
+      : currentLesson.track === 'sre'
+      ? SRE_LESSONS
+      : CORE_LESSONS;
+    const idx = list.findIndex((l) => l.id === currentLesson.id);
+    const next = list[idx + delta];
     if (next) loadLesson(next.id);
   }
   document.getElementById('btn-prev-lesson')?.addEventListener('click', () => goRelative(-1));
